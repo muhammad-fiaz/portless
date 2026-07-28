@@ -83,7 +83,6 @@ $RECYCLE.BIN/
 *.ipr
 out/
 # VS Code
-.vscode/
 .vscode-test/
 .vscode-ftp-sync.json
 .code-workspace
@@ -144,8 +143,6 @@ lcov.info
 /grcov/
 
 # ── Local environment / secrets ──────────────────────────────────────
-.env
-.env.local
 .env.*.local
 *.env
 *.pem.bak
@@ -219,3 +216,4 @@ examples/starter/Cargo.lock
 # Other examples (when added) -- uncomment as you add more
 # examples/*/target/
 # examples/*/Cargo.lock
+config.bat
