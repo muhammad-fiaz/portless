@@ -33,8 +33,11 @@
 //!
 //! ## Installation
 //!
+//! Portless is not published to crates.io yet. Install it from the `main`
+//! branch on GitHub:
+//!
 //! ```bash
-//! cargo install portless
+//! cargo install --git https://github.com/muhammad-fiaz/portless --branch main
 //! ```
 //!
 //! On first run, `portless` automatically registers itself on the system PATH

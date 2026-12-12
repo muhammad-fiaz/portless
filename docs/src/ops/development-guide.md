@@ -99,5 +99,5 @@ Key design choices:
 1. Bump version in `Cargo.toml`.
 2. Tag the commit: `git tag -s v0.X.Y -m "v0.X.Y"`.
 3. Push: `git push origin main --tags`.
-4. CI publishes to crates.io and creates a GitHub release with auto-generated
-   notes. The release notes are the canonical changelog.
+4. CI creates a GitHub release with auto-generated notes. The release notes
+   are the canonical changelog.

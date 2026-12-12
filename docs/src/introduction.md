@@ -51,8 +51,8 @@ Local development with port numbers is fragile:
 ## Quick start
 
 ```sh
-# 1. Install
-cargo install portless
+# 1. Install from the main branch on GitHub
+cargo install --git https://github.com/muhammad-fiaz/portless --branch main
 
 # 2. Trust the local CA (one-time)
 portless trust

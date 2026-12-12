@@ -61,7 +61,7 @@ Each release:
 
 1. Bumps the version in `Cargo.toml`.
 2. Tags the commit (`git tag v0.X.Y`).
-3. CI publishes to crates.io and creates a GitHub release with notes.
+3. CI creates a GitHub release with notes.
 4. The release notes become the canonical changelog (we do not maintain a
    separate `CHANGELOG.md`).
 
