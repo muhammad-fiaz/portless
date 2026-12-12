@@ -91,7 +91,7 @@ maintainers are happy to talk through trade-offs.
 2. Bump the version in `Cargo.toml`.
 3. Tag the commit: `git tag v0.X.Y`.
 4. Push the tag: `git push origin v0.X.Y`.
-5. CI publishes to crates.io and creates a GitHub release.
+5. CI creates a GitHub release.
 
 ## License
 

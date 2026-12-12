@@ -1,13 +1,14 @@
 # Public API
 
-Portless is a binary-first project, but the core library is also published to
-crates.io for embedding into custom tooling.
+Portless is a binary-first project, but the core library can also be embedded
+into custom tooling. The crate is not published to crates.io yet, so depend on
+it directly from the `main` branch on GitHub.
 
 ## Library
 
 ```toml
 [dependencies]
-portless = "0.0"
+portless = { git = "https://github.com/muhammad-fiaz/portless", branch = "main" }
 ```
 
 ```rust
@@ -23,22 +24,22 @@ async fn main() -> portless::Result<()> {
 
 ## Modules
 
-- [`cli`](https://docs.rs/portless/latest/portless/cli/) - clap-based command line.
-- [`proxy`](https://docs.rs/portless/latest/portless/proxy/) - hyper-util-based HTTPS reverse proxy.
-- [`tls`](https://docs.rs/portless/latest/portless/tls/) - local CA and per-hostname certificate generation.
-- [`routing`](https://docs.rs/portless/latest/portless/routing/) - hostname parsing, validation, and wildcard matching.
-- [`process`](https://docs.rs/portless/latest/portless/process/) - child process supervision and lifecycle.
-- [`config`](https://docs.rs/portless/latest/portless/config/) - `portless.json` and `package.json` configuration.
-- [`state`](https://docs.rs/portless/latest/portless/state/) - persistent route registry.
-- [`dashboard`](https://docs.rs/portless/latest/portless/dashboard/) - admin dashboard.
-- [`service`](https://docs.rs/portless/latest/portless/service/) - OS service integration.
-- [`hosts`](https://docs.rs/portless/latest/portless/hosts/) - `/etc/hosts` synchronization.
-- [`worktree`](https://docs.rs/portless/latest/portless/worktree/) - git worktree detection.
-- [`tailscale`](https://docs.rs/portless/latest/portless/tailscale/) - Tailscale serve/funnel integration.
-- [`discovery`](https://docs.rs/portless/latest/portless/discovery/) - project and monorepo detection.
-- [`metrics`](https://docs.rs/portless/latest/portless/metrics/) - operational metrics.
-- [`platform`](https://docs.rs/portless/latest/portless/platform/) - OS-specific helpers.
-- [`common`](https://docs.rs/portless/latest/portless/common/) - shared types and errors.
+- [`cli`](https://github.com/muhammad-fiaz/portless/tree/main/src/cli) - clap-based command line.
+- [`proxy`](https://github.com/muhammad-fiaz/portless/tree/main/src/proxy) - hyper-util-based HTTPS reverse proxy.
+- [`tls`](https://github.com/muhammad-fiaz/portless/tree/main/src/tls) - local CA and per-hostname certificate generation.
+- [`routing`](https://github.com/muhammad-fiaz/portless/tree/main/src/routing) - hostname parsing, validation, and wildcard matching.
+- [`process`](https://github.com/muhammad-fiaz/portless/tree/main/src/process) - child process supervision and lifecycle.
+- [`config`](https://github.com/muhammad-fiaz/portless/tree/main/src/config) - `portless.json` and `package.json` configuration.
+- [`state`](https://github.com/muhammad-fiaz/portless/tree/main/src/state) - persistent route registry.
+- [`dashboard`](https://github.com/muhammad-fiaz/portless/tree/main/src/dashboard) - admin dashboard.
+- [`service`](https://github.com/muhammad-fiaz/portless/tree/main/src/service) - OS service integration.
+- [`hosts`](https://github.com/muhammad-fiaz/portless/tree/main/src/hosts) - `/etc/hosts` synchronization.
+- [`worktree`](https://github.com/muhammad-fiaz/portless/tree/main/src/worktree) - git worktree detection.
+- [`tailscale`](https://github.com/muhammad-fiaz/portless/tree/main/src/tailscale) - Tailscale serve/funnel integration.
+- [`discovery`](https://github.com/muhammad-fiaz/portless/tree/main/src/discovery) - project and monorepo detection.
+- [`metrics`](https://github.com/muhammad-fiaz/portless/tree/main/src/metrics) - operational metrics.
+- [`platform`](https://github.com/muhammad-fiaz/portless/tree/main/src/platform) - OS-specific helpers.
+- [`common`](https://github.com/muhammad-fiaz/portless/tree/main/src/common) - shared types and errors.
 
 ## Crate attributes
 
@@ -52,5 +53,5 @@ async fn main() -> portless::Result<()> {
 
 ## See also
 
-- [docs.rs/portless](https://docs.rs/portless) - full API reference.
+- [Source on GitHub](https://github.com/muhammad-fiaz/portless/tree/main/src) - full API source.
 - [Architecture](./architecture.md) - module overview.

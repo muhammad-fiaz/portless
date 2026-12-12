@@ -7,10 +7,14 @@
 
 ## From source
 
-Install directly from GitHub:
+> [!IMPORTANT]
+> Portless is not published to crates.io yet. Until the first crate release,
+> install directly from the `main` branch on GitHub.
+
+Install directly from GitHub `main` (recommended):
 
 ```sh
-cargo install --git https://github.com/muhammad-fiaz/portless
+cargo install --git https://github.com/muhammad-fiaz/portless --branch main
 ```
 
 The binary lands in `~/.cargo/bin/portless` (or `%USERPROFILE%\.cargo\bin\portless.exe` on Windows).

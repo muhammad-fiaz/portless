@@ -4,8 +4,6 @@
 
 **`localhost:3000` → `https://myapp.localhost`.**
 
-[![Crates.io](https://img.shields.io/crates/v/portless.svg)](https://crates.io/crates/portless)
-[![Documentation](https://docs.rs/portless/badge.svg)](https://docs.rs/portless)
 [![Website](https://img.shields.io/badge/website-muhammad--fiaz.github.io%2Fportless-blue)](https://muhammad-fiaz.github.io/portless)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Build Status](https://github.com/muhammad-fiaz/portless/workflows/CI/badge.svg)](https://github.com/muhammad-fiaz/portless/actions)
@@ -42,16 +40,14 @@ Portless gives every dev server a stable, named `https://<name>.<tld>` URL.
 
 ## Installation
 
-### From crates.io (recommended)
+> [!IMPORTANT]
+> Portless is not published to crates.io yet. Until the first crate release,
+> install directly from the `main` branch on GitHub.
+
+### From GitHub (main branch, recommended)
 
 ```sh
-cargo install portless
-```
-
-### From GitHub (latest commit)
-
-```sh
-cargo install --git https://github.com/muhammad-fiaz/portless
+cargo install --git https://github.com/muhammad-fiaz/portless --branch main
 ```
 
 ### From a local clone
