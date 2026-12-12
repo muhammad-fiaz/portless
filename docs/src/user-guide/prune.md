@@ -16,6 +16,7 @@ instead of `SIGTERM`.
 1. Read the route registry.
 2. For each route, check if the registered PID is still alive.
 3. If the PID is dead but something is listening on the route's port:
-   - Send `SIGTERM` (or `SIGKILL` with `--force`) to the listener.
+   - Find the listener PID(s) with `netstat` (Windows) or `lsof`/`ss` (Unix).
+   - Send `SIGTERM` (or `SIGKILL` with `--force`).
    - Remove the stale route entry.
-4. Prune Tailscale `serve` registrations left behind by dead CLI sessions.
+4. Remove log files whose route no longer exists.

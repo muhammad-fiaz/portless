@@ -34,10 +34,9 @@ Notable direct dependencies:
 | `dashmap` | MIT |
 | `arc-swap` | Apache-2.0 / MIT |
 | `tracing` | MIT |
-| `h2` | MIT |
-| `quinn` | Apache-2.0 / MIT |
-| `libmdns` | MIT |
-| `notify` | MIT |
+| `socket2` | Apache-2.0 / MIT |
+| `saphyr` | MIT |
+| `time` | Apache-2.0 / MIT |
 | `sysinfo` | MIT |
 
 The full license texts for transitive dependencies are available in their

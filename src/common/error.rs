@@ -1,7 +1,6 @@
 //! Unified error type for the entire crate.
 
 use std::net::SocketAddr;
-use std::path::PathBuf;
 use thiserror::Error;
 
 /// Result alias used throughout the crate.
@@ -17,10 +16,6 @@ pub enum Error {
     /// JSON serialization/deserialization error.
     #[error("json error: {0}")]
     Json(#[from] serde_json::Error),
-
-    /// TOML parsing error.
-    #[error("toml error: {0}")]
-    Toml(#[from] toml::de::Error),
 
     /// Configuration error.
     #[error("configuration error: {0}")]
@@ -261,18 +256,6 @@ impl From<tokio::sync::AcquireError> for Error {
     }
 }
 
-impl From<regex::Error> for Error {
-    fn from(e: regex::Error) -> Self {
-        Self::Config(format!("regex: {e}"))
-    }
-}
-
-impl From<url::ParseError> for Error {
-    fn from(e: url::ParseError) -> Self {
-        Self::Config(format!("url: {e}"))
-    }
-}
-
 impl From<which::Error> for Error {
     fn from(e: which::Error) -> Self {
         Self::ProcessNotFound(e.to_string())
@@ -338,9 +321,6 @@ pub fn io_other<S: Into<String>>(s: S) -> std::io::Error {
 pub fn other<S: Into<String>>(s: S) -> Error {
     Error::Other(anyhow::anyhow!(s.into()))
 }
-
-#[allow(unused)]
-const _: Option<PathBuf> = None;
 
 #[cfg(test)]
 mod tests {

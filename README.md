@@ -75,8 +75,8 @@ portless
 
 - **Stable local URLs** - `https://myapp.localhost` instead of `http://localhost:3000`.
 - **Automatic HTTPS** - local CA, per-hostname certs, automatic trust.
-- **HTTP/2 by default** - multiplexes requests over a single connection.
-- **HTTP/1.1, HTTP/2, HTTP/3, WebSockets, SSE, streaming**.
+- **HTTP/1.1 and HTTP/2** - negotiated over ALPN; HTTP/2 by default for browsers.
+- **Streaming, SSE, and WebSockets** - request/response bodies are streamed end-to-end and protocol upgrades are tunneled.
 - **Cross-platform** - Linux, macOS, Windows.
 - **Language-agnostic** - runs any executable (`cargo run`, `uv run`, `go run`, `npm run dev`, etc.).
 - **Framework-agnostic** - auto-detects Next.js, Vite, Astro, Nuxt, SvelteKit, Angular, etc.
@@ -86,12 +86,12 @@ portless
 - **Git worktree support** - `fix-ui.myapp.localhost` for linked worktrees.
 - **Monorepo support** - pnpm, npm, yarn, bun workspaces.
 - **Custom TLD** - `--tld test` (recommended), `--tld internal`, etc.
-- **LAN mode** - mDNS `.local` for real-device testing.
+- **LAN mode** - built-in mDNS responder for `name.local` on real devices.
 - **OS service** - `portless service install` for startup-on-boot.
-- **Dashboard** - minimal admin UI on a separate port.
+- **Dashboard** - `portless proxy start --dashboard 1355` serves the admin UI and Prometheus metrics on a loopback port.
 - **Tailscale sharing** - `--tailscale` for tailnet URLs, `--funnel` for public.
 - **Auto /etc/hosts sync** - Safari compatibility, opt-out with `PORTLESS_SYNC_HOSTS=0`.
-- **Prometheus metrics** - `portless list` and `/api/metrics`.
+- **Prometheus metrics** - exposed by the dashboard at `/api/metrics`.
 
 </details>
 
@@ -113,11 +113,13 @@ portless prune                            # Kill orphan dev servers
 portless hosts sync                       # Add routes to /etc/hosts
 portless hosts clean                      # Remove from /etc/hosts
 portless proxy start                      # Start HTTPS proxy
+portless proxy start --dashboard 1355     # Also serve the admin dashboard
 portless proxy stop                       # Stop proxy
 portless proxy status                     # Proxy status
 portless service install                  # Install OS startup service
 portless service uninstall                # Uninstall service
 portless service status                   # Service status
+portless doctor                           # Diagnose environment issues
 portless version                          # Print version
 portless help                             # Show help
 ```
@@ -135,8 +137,10 @@ portless help                             # Show help
 | `PORTLESS_WILDCARD`       | `1` to enable wildcard subdomain routing             | off                |
 | `PORTLESS_SYNC_HOSTS`     | `0` to disable /etc/hosts auto-sync                  | on                 |
 | `PORTLESS_TAILSCALE`      | `1` to share on Tailscale                            | off                |
+| `PORTLESS_TAILSCALE_PORT` | Public HTTPS port for the Tailscale mount            | `443`              |
 | `PORTLESS_FUNNEL`         | `1` to share via Tailscale Funnel                    | off                |
-| `PORTLESS_STATE_DIR`      | Override state directory                             | `~/.portless`      |
+| `PORTLESS_DASHBOARD`      | Dashboard port when the proxy starts                 | off                |
+| `PORTLESS_STATE_DIR`      | Override state directory                             | platform data dir  |
 | `PORTLESS_APP_PORT`       | Use a fixed port for the child process               | random 4000–4999   |
 | `PORTLESS_URL`            | Injected into child: the public URL                  | -                  |
 | `PORTLESS_TAILSCALE_URL`  | Injected into child: the Tailscale URL               | -                  |
@@ -163,7 +167,7 @@ portless help                             # Show help
 | `appPort`  | number   | Fixed port for the child process             |
 | `proxy`    | boolean  | Whether to route through the proxy           |
 | `apps`     | object   | Per-workspace overrides (monorepo)           |
-| `turbo`    | boolean  | Use turborepo for multi-app orchestration    |
+| `turbo`    | boolean  | Accepted for compatibility; Portless runs each workspace's `dev` script itself |
 
 ## Architecture
 

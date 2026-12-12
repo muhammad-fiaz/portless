@@ -63,7 +63,7 @@ Be kind. Be respectful. Disagree on technical merit. Assume good faith.
 We use [Conventional Commits](https://www.conventionalcommits.org/):
 
 ```
-feat: add HTTP/3 support behind a feature flag
+feat: add streaming response support
 fix: handle ECONNRESET on TLS wrapper sockets
 docs: clarify wildcard routing in README
 refactor: extract hostname parsing to a separate module

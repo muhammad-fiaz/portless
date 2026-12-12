@@ -21,6 +21,7 @@ pub struct DashboardServer {
     pub(crate) config: DashboardConfig,
     pub(crate) router: Arc<Router>,
     pub(crate) metrics: Arc<Metrics>,
+    pub(crate) proxy: Option<ProxyState>,
 }
 
 impl std::fmt::Debug for DashboardServer {
@@ -33,11 +34,17 @@ impl std::fmt::Debug for DashboardServer {
 
 impl DashboardServer {
     /// Construct a new dashboard server.
-    pub fn new(config: DashboardConfig, router: Arc<Router>, metrics: Arc<Metrics>) -> Self {
+    pub fn new(
+        config: DashboardConfig,
+        router: Arc<Router>,
+        metrics: Arc<Metrics>,
+        proxy: Option<ProxyState>,
+    ) -> Self {
         Self {
             config,
             router,
             metrics,
+            proxy,
         }
     }
 
@@ -50,8 +57,9 @@ impl DashboardServer {
             let (stream, _peer) = listener.accept().await?;
             let router = self.router.clone();
             let metrics = self.metrics.clone();
+            let proxy = self.proxy.clone();
             tokio::spawn(async move {
-                if let Err(e) = handle_req(stream, router, metrics).await {
+                if let Err(e) = handle_req(stream, router, metrics, proxy).await {
                     tracing::debug!("dashboard conn ended: {e}");
                 }
             });
@@ -63,6 +71,7 @@ async fn handle_req(
     stream: tokio::net::TcpStream,
     router: Arc<Router>,
     metrics: Arc<Metrics>,
+    proxy: Option<ProxyState>,
 ) -> Result<()> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let mut s = stream;
@@ -82,8 +91,7 @@ async fn handle_req(
         ),
         "/api/status" => {
             let routes = router.list();
-            let proxy: Option<ProxyState> = None; // populated by the proxy
-            let body = serde_json::to_string(&status(routes, proxy, &metrics))
+            let body = serde_json::to_string(&status(routes, proxy.clone(), &metrics))
                 .unwrap_or_else(|_| "{}".to_string());
             ("HTTP/1.1 200 OK", body, "application/json; charset=utf-8")
         }

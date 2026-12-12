@@ -228,6 +228,39 @@ impl Registry {
     }
 }
 
+/// Poll the on-disk registry and mirror changes into `router`.
+///
+/// Route registrations are written by short-lived `portless run` / `portless
+/// alias` processes. The long-running proxy cannot observe those writes
+/// through its own `Registry` handle, so it watches the file's modification
+/// time and reloads on change.
+pub fn spawn_watcher(paths: Paths, router: Arc<Router>) {
+    tokio::spawn(async move {
+        let file = paths.routes_file();
+        let mut last = tokio::fs::metadata(&file)
+            .await
+            .ok()
+            .and_then(|m| m.modified().ok());
+        let mut ticker = tokio::time::interval(std::time::Duration::from_millis(500));
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            ticker.tick().await;
+            let modified = tokio::fs::metadata(&file)
+                .await
+                .ok()
+                .and_then(|m| m.modified().ok());
+            if modified == last {
+                continue;
+            }
+            last = modified;
+            match Registry::open(paths.clone()).await {
+                Ok(registry) => router.replace_all(registry.list()),
+                Err(e) => tracing::warn!("failed to reload route registry: {e}"),
+            }
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

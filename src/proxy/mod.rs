@@ -2,7 +2,7 @@
 
 pub mod acceptor;
 pub mod handler;
+pub mod mdns;
 pub mod server;
-pub mod upstream;
 
 pub use server::ProxyServer;

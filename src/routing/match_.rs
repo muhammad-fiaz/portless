@@ -155,6 +155,17 @@ impl Router {
         self.inner.remove(hostname).map(|(_, v)| v)
     }
 
+    /// Atomically replace the entire route table with `routes`.
+    ///
+    /// The proxy calls this from its registry watcher so that changes made by
+    /// other `portless` processes become visible without a restart.
+    pub fn replace_all(&self, routes: Vec<Route>) {
+        self.inner.clear();
+        for route in routes {
+            self.inner.insert(route.hostname.clone(), route);
+        }
+    }
+
     /// Get an exact-match route.
     pub fn get(&self, hostname: &str) -> Option<Route> {
         self.inner.get(hostname).map(|r| r.clone())

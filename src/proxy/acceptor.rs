@@ -35,7 +35,7 @@ impl Acceptor {
     }
 
     /// A rustls server config that is enabled with HTTP/2.
-    pub fn with_http2(self, loader: Arc<CertLoader>) -> Result<Self> {
+    pub fn with_http2(loader: Arc<CertLoader>) -> Result<Self> {
         let resolver = Arc::new(SniResolver { loader });
         let mut config = rustls::ServerConfig::builder_with_provider(
             rustls::crypto::aws_lc_rs::default_provider().into(),
@@ -63,10 +63,9 @@ impl rustls::server::ResolvesServerCert for SniResolver {
         client_hello: rustls::server::ClientHello<'_>,
     ) -> Option<Arc<rustls::sign::CertifiedKey>> {
         let sni = client_hello.server_name()?;
-        // Synchronous path: blocking on async inside sync resolve is not
-        // ideal, but in practice this just hits an in-memory cache. Fall
-        // back to a blocking-runtime handle for misses.
-        let pair = futures::executor::block_on(self.loader.get_or_generate(sni)).ok()?;
+        // The handshake runs on a synchronous rustls thread, so use the
+        // loader's dedicated synchronous path (memory cache + std::fs).
+        let pair = self.loader.get_or_generate_blocking(sni).ok()?;
         let cert = rustls_pki_types::CertificateDer::from_pem_slice(pair.cert_pem.as_bytes())
             .map_err(|e| tracing::debug!("parse cert pem: {e}"))
             .ok()?;

@@ -2,18 +2,24 @@
 //! generation.
 
 use crate::common::Result;
-use crate::common::fs;
 use crate::platform::Paths;
 use crate::tls::ca::Ca;
-use crate::tls::cert::{CertPair, CertStore, generate_for};
+use crate::tls::cert::{CertPair, generate_for};
+use parking_lot::RwLock;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 /// Combined certificate provider.
+///
+/// Certificate resolution happens on the rustls handshake thread, which is
+/// synchronous. The loader therefore keeps an in-memory cache guarded by a
+/// `parking_lot::RwLock` and uses synchronous filesystem access so that a
+/// handshake never has to block on, or re-enter, the Tokio runtime.
 #[derive(Debug, Clone)]
 pub struct CertLoader {
     ca: Arc<Ca>,
     paths: Paths,
-    cache: Arc<CertStore>,
+    cache: Arc<RwLock<HashMap<String, CertPair>>>,
 }
 
 impl CertLoader {
@@ -22,35 +28,47 @@ impl CertLoader {
         Self {
             ca,
             paths,
-            cache: Arc::new(CertStore::new()),
+            cache: Arc::new(RwLock::new(HashMap::new())),
         }
     }
 
     /// Get or generate the certificate for `hostname`.
     pub async fn get_or_generate(&self, hostname: &str) -> Result<CertPair> {
-        if let Some(p) = self.cache.get(hostname).await {
-            return Ok(p);
-        }
-        // Try the on-disk cache.
-        let cert_path = self.paths.cert_for(hostname);
-        let key_path = self.paths.key_for(hostname);
-        if tokio::fs::try_exists(&cert_path).await.unwrap_or(false)
-            && tokio::fs::try_exists(&key_path).await.unwrap_or(false)
-        {
-            let cert_pem = tokio::fs::read_to_string(&cert_path).await?;
-            let key_pem = tokio::fs::read_to_string(&key_path).await?;
-            let pair = CertPair { cert_pem, key_pem };
-            self.cache.put(hostname, pair.clone()).await;
+        if let Some(pair) = self.cache.read().get(hostname).cloned() {
             return Ok(pair);
         }
-        // Generate.
-        let pair = generate_for(hostname, &self.ca)?;
-        // Persist to disk.
-        if let Some(parent) = cert_path.parent() {
-            fs::ensure_dir(parent).await?;
+        let loader = self.clone();
+        let hostname = hostname.to_string();
+        tokio::task::spawn_blocking(move || loader.get_or_generate_blocking(&hostname)).await?
+    }
+
+    /// Synchronous variant used by the SNI resolver during the TLS handshake.
+    pub fn get_or_generate_blocking(&self, hostname: &str) -> Result<CertPair> {
+        if let Some(pair) = self.cache.read().get(hostname).cloned() {
+            return Ok(pair);
         }
-        fs::write_atomic(&cert_path, pair.cert_pem.as_bytes()).await?;
-        fs::write_atomic(&key_path, pair.key_pem.as_bytes()).await?;
+        // Fast path: another handshake generated this certificate while we
+        // were waiting. Re-check after taking the write lock below.
+
+        let cert_path = self.paths.cert_for(hostname);
+        let key_path = self.paths.key_for(hostname);
+        if cert_path.is_file() && key_path.is_file() {
+            let cert_pem = std::fs::read_to_string(&cert_path)?;
+            let key_pem = std::fs::read_to_string(&key_path)?;
+            let pair = CertPair { cert_pem, key_pem };
+            self.cache
+                .write()
+                .insert(hostname.to_string(), pair.clone());
+            return Ok(pair);
+        }
+        // Generate. Hold the write lock only for the cache insert; duplicate
+        // generation is harmless (identical CA, fresh leaf key).
+        let pair = generate_for(hostname, &self.ca)?;
+        if let Some(parent) = cert_path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(&cert_path, pair.cert_pem.as_bytes())?;
+        std::fs::write(&key_path, pair.key_pem.as_bytes())?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -60,7 +78,9 @@ impl CertLoader {
                 let _ = std::fs::set_permissions(&key_path, perms);
             }
         }
-        self.cache.put(hostname, pair.clone()).await;
+        self.cache
+            .write()
+            .insert(hostname.to_string(), pair.clone());
         Ok(pair)
     }
 
@@ -69,7 +89,7 @@ impl CertLoader {
         &self.ca.cert_pem
     }
 
-    /// Pre-generate certificates for `hostnames` in parallel.
+    /// Pre-generate certificates for `hostnames`.
     pub async fn preload(&self, hostnames: &[String]) -> Result<()> {
         for h in hostnames {
             self.get_or_generate(h).await?;
@@ -78,8 +98,13 @@ impl CertLoader {
     }
 
     /// Clear the in-memory cache.
-    pub async fn clear_cache(&self) {
-        self.cache.clear().await;
+    pub fn clear_cache(&self) {
+        self.cache.write().clear();
+    }
+
+    /// Number of cached certificates.
+    pub fn cached_len(&self) -> usize {
+        self.cache.read().len()
     }
 }
 
@@ -95,6 +120,23 @@ mod tests {
         let loader = CertLoader::new(ca, paths.clone());
         let p1 = loader.get_or_generate("myapp.localhost").await.unwrap();
         let p2 = loader.get_or_generate("myapp.localhost").await.unwrap();
+        assert_eq!(p1.cert_pem, p2.cert_pem);
+        assert_eq!(loader.cached_len(), 1);
+    }
+
+    #[tokio::test]
+    async fn blocking_path_reuses_disk_cache() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::open(dir.path()).unwrap();
+        let ca = Arc::new(Ca::generate(&paths).await.unwrap());
+        let loader = CertLoader::new(ca, paths);
+        let p1 = loader
+            .get_or_generate_blocking("api.myapp.localhost")
+            .unwrap();
+        loader.clear_cache();
+        let p2 = loader
+            .get_or_generate_blocking("api.myapp.localhost")
+            .unwrap();
         assert_eq!(p1.cert_pem, p2.cert_pem);
     }
 }

@@ -10,14 +10,18 @@ portless proxy start --lan --ip 192.168.1.42   # manual IP override
 ```
 
 Make it permanent by adding `export PORTLESS_LAN=1` to your shell profile.
-Portless also remembers LAN mode via `proxy.lan`, so a stopped LAN proxy
-starts in LAN mode again unless you override it with `PORTLESS_LAN=0` for
-that start.
 
 ## Implementation
 
-Uses `dns-sd` on macOS (built-in) and `avahi-publish-address` on Linux
-(`avahi-utils`). Not supported on Windows.
+Portless runs a small built-in mDNS responder on UDP `5353`, so no external
+`dns-sd` or `avahi` process is required. It answers A-record queries for
+`<route-name>.local` with the LAN IP, on Linux, macOS, and Windows. If another
+mDNS daemon already owns the multicast socket, Portless logs a warning and
+continues without advertising.
+
+Only route names (the first label of each registered hostname) are advertised;
+the custom TLD (for example `.localhost`) is not exposed over mDNS. Requests
+still resolve through the regular proxy route table.
 
 ## Framework notes
 

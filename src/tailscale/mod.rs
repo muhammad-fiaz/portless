@@ -72,22 +72,32 @@ impl Tailscale {
             .unwrap_or(false))
     }
 
-    /// Register a Tailscale serve for the given hostname and port.
-    pub async fn serve(&self, hostname: &str, local_port: u16, funnel: bool) -> Result<()> {
-        // Mount the host at the root path.
-        let mut args: Vec<String> = vec![
-            "serve".into(),
+    /// Register a Tailscale serve/funnel mount that forwards to a local port.
+    ///
+    /// `https_port` is the public HTTPS port Tailscale listens on (443 by
+    /// default). Funnel only permits 443, 8443, and 10000.
+    pub async fn serve(&self, local_port: u16, funnel: bool, https_port: u16) -> Result<()> {
+        let args: Vec<String> = vec![
+            if funnel {
+                "funnel".into()
+            } else {
+                "serve".into()
+            },
             "--bg".into(),
-            "--https".into(),
-            format!("{local_port}"),
+            format!("--https={https_port}"),
+            format!("http://127.0.0.1:{local_port}"),
         ];
-        if funnel {
-            args.insert(1, "funnel".into());
+        if funnel && !matches!(https_port, 443 | 8443 | 10000) {
+            return Err(Error::Tailscale(
+                "Funnel only supports HTTPS ports 443, 8443, and 10000".into(),
+            ));
         }
-        let status = Command::new(&self.bin).args(&args).status()?;
-        if !status.success() {
+        let output = Command::new(&self.bin).args(&args).output()?;
+        if !output.status.success() {
             return Err(Error::Tailscale(format!(
-                "tailscale serve failed for {hostname}"
+                "tailscale {} failed: {}",
+                if funnel { "funnel" } else { "serve" },
+                String::from_utf8_lossy(&output.stderr).trim()
             )));
         }
         Ok(())
@@ -128,21 +138,19 @@ impl Tailscale {
         Ok(())
     }
 
-    /// Best-effort: return the public Tailscale URL for a registered serve
-    /// hostname, e.g. `https://myapp.tail1234.ts.net`. Returns `None` if
-    /// Tailscale is not configured.
-    pub fn serve_url(&self, hostname: &str) -> Result<Option<String>> {
-        // The hostname passed in is the local one (e.g. `myapp.localhost`).
-        // Tailscale's serve registers under the tailnet name, not the
-        // local hostname, so we just construct a stub URL of the form
-        // `https://<hostname>.<tailnet>.ts.net` and let the user / docs
-        // decide on a final mapping. If we can resolve the tailnet name
-        // synchronously, we use it; otherwise we fall back to a guess.
-        let tailnet = self
-            .tailnet_name_sync()
-            .unwrap_or_else(|_| "ts.net".to_string());
-        let short = hostname.split('.').next().unwrap_or(hostname);
-        Ok(Some(format!("https://{short}.{tailnet}")))
+    /// Best-effort: return the public Tailscale URL for a serve mount,
+    /// e.g. `https://devbox.tail1234.ts.net`. Returns `None` if Tailscale is
+    /// not configured.
+    pub fn serve_url(&self, https_port: u16) -> Result<Option<String>> {
+        let Ok(tailnet) = self.tailnet_name_sync() else {
+            return Ok(None);
+        };
+        let url = if https_port == 443 {
+            format!("https://{tailnet}")
+        } else {
+            format!("https://{tailnet}:{https_port}")
+        };
+        Ok(Some(url))
     }
 
     /// Synchronous version of [`Self::tailnet_name`] — best-effort.

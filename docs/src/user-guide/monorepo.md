@@ -24,13 +24,36 @@ still auto-discover with names inferred from their `package.json`.
 
 ## Hostname convention
 
-Without an `apps` map, hostnames follow the `<package>.<project>.localhost`
-convention. The project name comes from the most common npm scope across
-workspace packages (e.g. `@myorg/web` and `@myorg/api` produce project name
-`myorg`), falling back to the workspace root directory name.
+Each workspace is started as its own named app. The hostname is derived from,
+in order of precedence:
 
-If a package's short name matches the project name, it gets the bare
-`<project>.localhost` without duplication.
+1. an explicit `name` in the `apps` map for that relative path;
+2. the `name` field in the workspace's `package.json` (npm scope stripped);
+3. the workspace directory name.
+
+Each app gets its own route (for example `https://web.localhost` and
+`https://api.localhost`) and Portless injects a distinct `PORT` and
+`PORTLESS_URL` into each child.
+
+## Workspace globs
+
+`pnpm-workspace.yaml` `packages:` entries and `package.json` `"workspaces"`
+support `*`, `?`, and `**` segments, so patterns such as `apps/*`,
+`packages/**`, and `packages/*/web` all work. `node_modules`, `.git`,
+`.turbo`, and `target` directories are skipped.
+
+## Per-app overrides
+
+The optional `apps` map can rename a workspace or choose a non-default script:
+
+```json
+{
+  "apps": {
+    "apps/web": { "name": "frontend", "script": "dev" },
+    "apps/api": { "name": "api", "script": "start" }
+  }
+}
+```
 
 ## Turborepo
 

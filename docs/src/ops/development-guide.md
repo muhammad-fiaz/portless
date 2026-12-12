@@ -3,8 +3,10 @@
 ## Prerequisites
 
 - Latest stable Rust (`rustup default stable`).
-- On Linux: `libssl-dev`, `pkg-config`, `build-essential`.
-- On macOS: `brew install openssl pkg-config`.
+- A C toolchain (`cc`) and `cmake`: required to build the `aws-lc-rs`
+  cryptography provider used by `rustls`.
+- On Linux: `build-essential`.
+- On macOS: `xcode-select --install`.
 - On Windows: Visual Studio Build Tools 2022 with the "Desktop development
   with C++" workload.
 
@@ -25,6 +27,14 @@ cargo fmt --check
 
 ```sh
 cargo run -- run npm run dev
+```
+
+### Run the examples
+
+```sh
+cargo run --example hello_upstream -- 3000
+cargo run --example proxy_roundtrip
+cargo run --example register_alias -- redis 6379
 ```
 
 ### Build release binaries
@@ -76,8 +86,8 @@ See `.github/workflows/ci.yml`.
 
 ## Debugging tips
 
-- Set `RUST_LOG=portless=debug,tower=info` for verbose logging.
-- The proxy logs to `$STATE/logs/proxy.log`.
+- Set `RUST_LOG=portless=debug` for verbose logging.
+- The proxy daemon log is `$STATE/proxy.log`.
 - Per-child logs are in `$STATE/logs/<hostname>.log`.
 - The registry is `$STATE/routes.json` (JSON, human-readable).
 - The CA is `$STATE/ca/{ca.crt,ca.key}`.
@@ -85,14 +95,16 @@ See `.github/workflows/ci.yml`.
 ## Performance
 
 We optimize for cold-start latency, not steady-state throughput. Benchmarks
-are in `benches/` and can be run with `cargo bench`.
+must be added under `benches/` (none are checked in yet) and run with
+`cargo bench`.
 
 Key design choices:
 
 - `DashMap` for concurrent route lookup.
 - `ArcSwap` for lock-free reads.
 - On-disk cert cache for the cold path; in-memory for the hot path.
-- TLS handshake offloaded to a connection pool (rustls's `ClientHello` cache).
+- The registry is refreshed by a lightweight mtime poller rather than a
+  platform-specific file watcher.
 
 ## Release process
 

@@ -31,11 +31,11 @@ re-establish trust with a new key pair.
 
 ## Network binding
 
-- The default binds to `127.0.0.1:443` on Windows and `0.0.0.0:443` on Unix.
-- On Unix, binding to port 443 requires `CAP_NET_BIND_SERVICE` (or running
-  as root). We use `setcap` once on install.
-- `PORTLESS_LAN=1` switches the bind to `0.0.0.0` and the proxy accepts
-  requests from any local-network peer.
+- The default binds to `127.0.0.1:443`.
+- `--lan` (or `PORTLESS_LAN=1`) switches the bind to `0.0.0.0` so devices on
+  the local network can connect.
+- Binding ports below 1024 normally requires elevated privileges on Unix; use
+  `sudo portless proxy start` or a higher `--port`.
 
 ## TLS
 
@@ -52,12 +52,15 @@ re-establish trust with a new key pair.
 - The proxy connects to the child process over plain HTTP on `127.0.0.1`.
 - We do not add TLS on the upstream hop because the connection never leaves
   the loopback interface.
-- The child process is told `http://` (not `https://`) in `PORTLESS_URL` so
-  that it doesn't try to verify a self-signed cert.
+- The child process is told the public `https://` URL in `PORTLESS_URL` (and
+  its local port in `PORT`) so frameworks can build absolute links.
+- Request bodies are streamed to the upstream and response bodies are
+  streamed back; Portless does not buffer them in memory.
 
 ## Hosts file
 
-- We write a single block bounded by `BEGIN PORTLESS` and `END PORTLESS`.
+- We write a single block bounded by `# >>> portless >>> begin` and
+  `# <<< portless <<< end`.
 - We never edit, delete, or rename lines outside that block.
 - `portless hosts clean` removes the block.
 - `portless hosts sync` regenerates it from the current registry.
@@ -70,10 +73,9 @@ not log them.
 
 ## Process management
 
-- Child processes are spawned with `detached: true` on Unix so they get
-  their own process group. Signal handlers kill the entire group instead of
-  just the immediate child, preventing orphaned dev servers from surviving
-  CLI crashes or `kill -9`.
+- Child processes inherit the CLI's terminal and are terminated when the
+  supervising `portless` process exits; `portless prune` cleans up orphans
+  left by crashes or forced kills.
 - A loop-detection header (`X-Portless-Hops`) prevents accidental proxy
   loops (e.g. a Vite dev server proxying back through Portless without
   `changeOrigin: true`). Loops respond with 508 Loop Detected.

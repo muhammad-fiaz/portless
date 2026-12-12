@@ -76,23 +76,29 @@ src/
 
 - One local CA per install (`$STATE/ca/{ca.crt,ca.key}`).
 - One certificate per registered hostname, generated on first use and cached on disk.
-- `rustls` is configured with a custom SNI resolver that pulls from the
-  in-memory `CertStore`, falling back to on-disk cache, falling back to live
-  generation.
+- `rustls` is configured with a custom SNI resolver that uses a synchronous
+  in-memory cache, falls back to the on-disk certificate, and generates a new
+  leaf certificate on a miss.
 - HTTP/2 is enabled via ALPN; HTTP/1.1 is also supported.
+- Request and response bodies are streamed, not buffered, so SSE, large
+  uploads, and long-lived responses work through the proxy.
 
 ## Routing
 
-1. The proxy reads the `Host:` header.
-2. It strips the TLD (default `.localhost`, configurable).
-3. It looks up the bare hostname in the in-memory `Registry`.
-4. If no match, it falls back to a wildcard table (when `--wildcard` is
-   enabled).
-5. If still no match, it returns 404 with a friendly HTML page.
+1. The proxy reads the `Host:` header (TLS SNI selects the certificate).
+2. It looks up the full hostname in the in-memory route table.
+3. If no exact match and `--wildcard` is enabled, it strips leading
+   subdomains until it finds a registered parent route.
+4. If still no match, it returns 404 with a friendly HTML page.
+
+The route table is loaded from `routes.json` at startup and refreshed by a
+file watcher (polling the file's modification time), so routes registered by
+other `portless` processes appear without restarting the proxy.
 
 ## Hosts file
 
-- The proxy writes a single block bounded by `BEGIN PORTLESS` and `END PORTLESS`.
+- The proxy writes a single block bounded by
+  `# >>> portless >>> begin` and `# <<< portless <<< end`.
 - `portless hosts sync` regenerates the block; `portless hosts clean` removes
   it.
 - On Windows we add entries to the in-process hosts file (requires admin to
@@ -116,11 +122,10 @@ converts `Error` into a user-friendly message and an appropriate exit code.
 
 ## Security model
 
-- The proxy binds to `0.0.0.0:443` (Linux/macOS) or `127.0.0.1:443` (Windows).
-- On Linux, only `CAP_NET_BIND_SERVICE` is required (no root).
-- On macOS, port 443 requires `sudo` on first install; we use `pf` to keep
-  the low port.
-- On Windows, we use `netsh http add urlacl` to bind.
+- The proxy binds to `127.0.0.1:443` by default and to `0.0.0.0:443` only
+  when LAN mode is enabled.
+- Binding ports below 1024 normally requires elevated privileges on Unix.
+  Use `sudo portless proxy start` or choose a higher port with `--port`.
 - TLS uses the locally generated CA; the user must trust it (`portless trust`).
-- All connections are HTTPS; cleartext is only used for the upstream hop
-  (127.0.0.1).
+- All client connections are HTTPS; cleartext is only used for the upstream
+  hop over loopback.

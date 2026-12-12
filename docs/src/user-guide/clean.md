@@ -5,19 +5,17 @@ portless clean
 ```
 
 Stops the proxy if it is running, removes the Portless CA from the OS trust
-store when Portless installed it, deletes allowlisted files under
-`~/.portless`, the system state directory, and `PORTLESS_STATE_DIR` when set,
-and removes the Portless-managed block from `/etc/hosts`. May prompt for
-elevated privileges.
+store when Portless installed it, deletes allowlisted files under the
+platform state directory or `PORTLESS_STATE_DIR`, and removes the
+Portless-managed block from `/etc/hosts`. May prompt for elevated privileges.
 
 Custom `--cert` / `--key` paths are not removed.
 
 ## What gets deleted
 
-- `~/.portless/` (or `$PORTLESS_STATE_DIR/`)
-- `routes.json`, `proxy.pid`, `proxy.port`, `proxy.log`, `proxy.lan`
+- The state directory (`routes.json`, `proxy.pid`, `proxy.port`, `proxy.state`, `proxy.log`)
 - `ca/ca.crt`, `ca/ca.key`, `certs/`
-- Hosts file block (between `BEGIN PORTLESS` and `END PORTLESS` markers)
+- Hosts file block (`# >>> portless >>> begin` … `# <<< portless <<< end`)
 - OS service (systemd unit, launchd plist, scheduled task)
 - Tailscale `serve` registrations created by Portless
 

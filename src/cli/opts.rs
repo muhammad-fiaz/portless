@@ -13,8 +13,8 @@ pub struct GlobalOpts {
     #[arg(long, global = true, env = "PORTLESS_STATE_DIR")]
     pub state_dir: Option<PathBuf>,
     /// Disable the proxy and run the command directly.
-    #[arg(long, global = true, env = "PORTLESS")]
-    pub bypass: Option<String>,
+    #[arg(long, global = true)]
+    pub bypass: bool,
 }
 
 /// Options for `portless proxy start`.
@@ -47,4 +47,7 @@ pub struct ProxyStartOpts {
     /// Pinned LAN IP.
     #[arg(long, env = "PORTLESS_LAN_IP")]
     pub ip: Option<String>,
+    /// Enable the admin dashboard on this loopback port.
+    #[arg(long, env = "PORTLESS_DASHBOARD")]
+    pub dashboard: Option<u16>,
 }

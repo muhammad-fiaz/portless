@@ -56,11 +56,6 @@ impl Paths {
         self.root.join("routes.json")
     }
 
-    /// `routes.lock` -- advisory lock around the routes file.
-    pub fn routes_lock(&self) -> PathBuf {
-        self.root.join("routes.lock")
-    }
-
     /// `proxy.pid` -- the PID of the running proxy.
     pub fn proxy_pid(&self) -> PathBuf {
         self.root.join("proxy.pid")
@@ -74,21 +69,6 @@ impl Paths {
     /// `proxy.log` -- daemon log output.
     pub fn proxy_log(&self) -> PathBuf {
         self.root.join("proxy.log")
-    }
-
-    /// `proxy.lan` -- LAN mode marker.
-    pub fn proxy_lan(&self) -> PathBuf {
-        self.root.join("proxy.lan")
-    }
-
-    /// `proxy.tld` -- TLD marker (so we remember the most recent TLD on restart).
-    pub fn proxy_tld(&self) -> PathBuf {
-        self.root.join("proxy.tld")
-    }
-
-    /// `proxy.wildcard` -- wildcard mode marker.
-    pub fn proxy_wildcard(&self) -> PathBuf {
-        self.root.join("proxy.wildcard")
     }
 
     /// `ca/` -- the local certificate authority directory.

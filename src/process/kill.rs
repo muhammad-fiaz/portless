@@ -107,6 +107,81 @@ pub fn kill_process(pid: u32) -> Result<()> {
     signal_pid(pid, Signal::Term)
 }
 
+/// Find PID(s) with a TCP listener on `port`.
+///
+/// Best-effort and platform-specific: uses `netstat -ano` on Windows and
+/// `lsof`/`ss`/`netstat` on Unix. Returns an empty list when the lookup tool is
+/// unavailable.
+pub fn pids_listening_on(port: u16) -> Vec<u32> {
+    #[cfg(windows)]
+    {
+        let Ok(out) = Command::new("netstat").args(["-ano", "-p", "tcp"]).output() else {
+            return vec![];
+        };
+        let text = String::from_utf8_lossy(&out.stdout);
+        let needle = format!(":{port} ");
+        let mut pids = Vec::new();
+        for line in text.lines() {
+            if !line.contains("LISTENING") || !line.contains(&needle) {
+                continue;
+            }
+            if let Some(pid) = line
+                .split_whitespace()
+                .last()
+                .and_then(|s| s.parse::<u32>().ok())
+                && !pids.contains(&pid)
+            {
+                pids.push(pid);
+            }
+        }
+        pids
+    }
+    #[cfg(unix)]
+    {
+        if let Ok(out) = Command::new("lsof")
+            .args(["-nP", &format!("-iTCP:{port}"), "-sTCP:LISTEN", "-t"])
+            .output()
+            && out.status.success()
+        {
+            let pids: Vec<u32> = String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .filter_map(|s| s.trim().parse().ok())
+                .collect();
+            if !pids.is_empty() {
+                return pids;
+            }
+        }
+        // Fallback: parse `ss -ltnp` which prints `pid=1234` in the peer field.
+        if let Ok(out) = Command::new("ss").args(["-ltnp"]).output() {
+            let text = String::from_utf8_lossy(&out.stdout);
+            let needle = format!(":{port} ");
+            let mut pids = Vec::new();
+            for line in text.lines() {
+                if !line.contains(&needle) {
+                    continue;
+                }
+                if let Some(rest) = line.split("pid=").nth(1) {
+                    if let Some(pid) = rest
+                        .split(|c: char| !c.is_ascii_digit())
+                        .next()
+                        .and_then(|s| s.parse::<u32>().ok())
+                        && !pids.contains(&pid)
+                    {
+                        pids.push(pid);
+                    }
+                }
+            }
+            return pids;
+        }
+        vec![]
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = port;
+        vec![]
+    }
+}
+
 /// Process signal kinds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Signal {

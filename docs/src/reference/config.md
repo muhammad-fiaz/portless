@@ -22,7 +22,7 @@
 | `script` | string | `"dev"` | `package.json` script to run. |
 | `appPort` | number | auto | Fixed port for the child process. |
 | `proxy` | boolean | auto | Whether to route through the proxy. |
-| `turbo` | boolean | `true` | Use turborepo for monorepos. |
+| `turbo` | boolean | | Accepted for compatibility; Portless runs each workspace itself. |
 | `apps` | object | | Per-package overrides. |
 
 ## `package.json` `"portless"` key
@@ -43,11 +43,10 @@ See [Environment variables](../user-guide/env-vars.md) for the full table.
 | File | Purpose |
 |------|---------|
 | `routes.json` | Maps hostnames to ports |
-| `routes.lock` | Prevents concurrent writes |
 | `proxy.pid` | PID of the running proxy |
 | `proxy.port` | Port the proxy is listening on |
-| `proxy.log` | Proxy daemon log output |
-| `proxy.lan` | Remembers LAN mode and stores the last known LAN IP |
+| `proxy.state` | Persisted proxy options |
+| `proxy.log` | Daemon log output |
 | `ca/ca.crt` | Local CA certificate |
 | `ca/ca.key` | Local CA private key (mode 0600) |
 | `certs/<hostname>.crt` | Per-hostname certificate |

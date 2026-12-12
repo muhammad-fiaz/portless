@@ -19,6 +19,7 @@ This page lists every command in Portless.
 | `portless hosts` | Manage `/etc/hosts` synchronization |
 | `portless proxy` | Proxy lifecycle (start / stop / status) |
 | `portless service` | OS startup service (install / status / uninstall) |
+| `portless doctor` | Diagnose the local environment |
 | `portless version` | Print version information |
 
 ## Sections

@@ -97,45 +97,104 @@ pub struct Workspace {
 
 impl Workspace {
     /// Enumerate workspaces.
+    ///
+    /// Supports the glob syntax used by npm/yarn/bun workspaces and pnpm
+    /// `packages:` entries: `*` (one segment), `?` (one character), and `**`
+    /// (any number of segments). Directories named `node_modules`, `.git`, and
+    /// `target` are skipped, and traversal is bounded to avoid pathological
+    /// trees.
     pub async fn discover(dir: &Path, kind: MonorepoKind) -> Result<Vec<Workspace>> {
         let globs = kind.globs(dir).await?;
+        if globs.is_empty() {
+            return Ok(vec![]);
+        }
+        const MAX_DEPTH: usize = 12;
         let mut out = Vec::new();
-        for pat in globs {
-            // Only support patterns that look like `dir/*` for now.
-            let prefix = pat.trim_end_matches("/*").trim_end_matches("/**");
-            let dir_path = dir.join(prefix);
-            if !tokio::fs::try_exists(&dir_path).await.unwrap_or(false) {
+        let mut stack: Vec<(PathBuf, usize)> = vec![(dir.to_path_buf(), 0)];
+        while let Some((current, depth)) = stack.pop() {
+            if depth > MAX_DEPTH {
                 continue;
             }
-            let mut rd = tokio::fs::read_dir(&dir_path).await?;
+            let mut rd = match tokio::fs::read_dir(&current).await {
+                Ok(rd) => rd,
+                Err(_) => continue,
+            };
             while let Some(entry) = rd.next_entry().await? {
                 let p = entry.path();
                 if !p.is_dir() {
                     continue;
                 }
-                let pkg = p.join("package.json");
-                if !tokio::fs::try_exists(&pkg).await.unwrap_or(false) {
+                let name = entry.file_name();
+                let name = name.to_string_lossy();
+                if matches!(name.as_ref(), "node_modules" | ".git" | "target" | ".turbo") {
                     continue;
                 }
                 let rel = p
                     .strip_prefix(dir)
                     .map(|r| r.to_string_lossy().replace('\\', "/"))
                     .unwrap_or_default();
-                let bytes = tokio::fs::read(&pkg).await?;
-                let parsed: PackageJsonShape = match serde_json::from_slice(&bytes) {
-                    Ok(v) => v,
-                    Err(_) => continue,
-                };
-                out.push(Workspace {
-                    rel_path: rel,
-                    absolute: p,
-                    name: parsed.name,
-                    scripts: parsed.scripts,
-                });
+                if globs.iter().any(|g| glob_matches(g, &rel)) {
+                    let pkg = p.join("package.json");
+                    if tokio::fs::try_exists(&pkg).await.unwrap_or(false) {
+                        let bytes = tokio::fs::read(&pkg).await?;
+                        if let Ok(parsed) = serde_json::from_slice::<PackageJsonShape>(&bytes) {
+                            out.push(Workspace {
+                                rel_path: rel.clone(),
+                                absolute: p.clone(),
+                                name: parsed.name,
+                                scripts: parsed.scripts,
+                            });
+                        }
+                    }
+                }
+                // Continue descending: `**` patterns may match deeper
+                // directories even when this one is not itself a workspace.
+                stack.push((p, depth + 1));
             }
         }
+        out.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
         Ok(out)
     }
+}
+
+/// Match a workspace glob pattern against a `/`-separated relative path.
+pub fn glob_matches(pattern: &str, path: &str) -> bool {
+    let pattern = pattern.trim().trim_end_matches('/');
+    let pat: Vec<&str> = pattern.split('/').filter(|s| !s.is_empty()).collect();
+    let segs: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+    match_segments(&pat, &segs)
+}
+
+fn match_segments(pat: &[&str], segs: &[&str]) -> bool {
+    match pat.first() {
+        None => segs.is_empty(),
+        Some(&"**") => {
+            // `**` matches zero or more path segments.
+            (0..=segs.len()).any(|i| match_segments(&pat[1..], &segs[i..]))
+        }
+        Some(p) => {
+            if let Some((seg, rest)) = segs.split_first() {
+                match_segment(p, seg) && match_segments(&pat[1..], rest)
+            } else {
+                false
+            }
+        }
+    }
+}
+
+/// Match a single path segment against a glob segment (`*` and `?`).
+fn match_segment(pattern: &str, value: &str) -> bool {
+    let p: Vec<char> = pattern.chars().collect();
+    let v: Vec<char> = value.chars().collect();
+    fn go(p: &[char], v: &[char]) -> bool {
+        match p.first() {
+            None => v.is_empty(),
+            Some('*') => (0..=v.len()).any(|i| go(&p[1..], &v[i..])),
+            Some('?') => !v.is_empty() && go(&p[1..], &v[1..]),
+            Some(c) => v.first().is_some_and(|x| x == c) && go(&p[1..], &v[1..]),
+        }
+    }
+    go(&p, &v)
 }
 
 #[cfg(test)]
@@ -187,5 +246,36 @@ mod tests {
         assert_eq!(kind, MonorepoKind::Npm);
         let ws = Workspace::discover(dir.path(), kind).await.unwrap();
         assert_eq!(ws.len(), 1);
+    }
+
+    #[test]
+    fn glob_matching() {
+        assert!(glob_matches("apps/*", "apps/web"));
+        assert!(!glob_matches("apps/*", "apps/web/nested"));
+        assert!(glob_matches("packages/**", "packages/a/b"));
+        assert!(glob_matches("packages/**/web", "packages/a/b/web"));
+        assert!(glob_matches("app?", "app1"));
+        assert!(!glob_matches("app?", "app12"));
+        assert!(glob_matches("apps/*", "apps/web/"));
+    }
+
+    #[tokio::test]
+    async fn nested_glob_enumeration() {
+        let dir = TempDir::new().unwrap();
+        std::fs::create_dir_all(dir.path().join("packages/a/web")).unwrap();
+        std::fs::write(
+            dir.path().join("packages/a/web/package.json"),
+            r#"{"name": "web", "scripts": {"dev": "vite"}}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("package.json"),
+            r#"{"workspaces": ["packages/**"]}"#,
+        )
+        .unwrap();
+        let kind = MonorepoKind::detect(dir.path()).await.unwrap();
+        let ws = Workspace::discover(dir.path(), kind).await.unwrap();
+        assert_eq!(ws.len(), 1);
+        assert_eq!(ws[0].rel_path, "packages/a/web");
     }
 }

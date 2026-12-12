@@ -11,26 +11,35 @@
 | `PORTLESS_APP_PORT` | Use a fixed port for the app (skip auto-assignment) | random 4000–4999 |
 | `PORTLESS_SYNC_HOSTS` | Set to `0` to disable auto-sync of `/etc/hosts` | on |
 | `PORTLESS_TAILSCALE` | Enable Tailscale `serve` for this run | off |
+| `PORTLESS_TAILSCALE_PORT` | Public HTTPS port for the Tailscale mount | `443` |
 | `PORTLESS_FUNNEL` | Enable Tailscale Funnel (implies `--tailscale`) | off |
-| `PORTLESS_STATE_DIR` | Override the state directory | `~/.portless` |
+| `PORTLESS_DASHBOARD` | Serve the dashboard on this loopback port | off |
+| `PORTLESS_STATE_DIR` | Override the state directory | platform data dir |
 | `PORTLESS_FORCE` | Override an existing route on conflict | off |
 | `PORTLESS` | Set to `0` to bypass the proxy | enabled |
 
 ## State directory
 
-Portless stores state (routes, PID file, port file, TLS marker) in
-`~/.portless` on all platforms. Override with `PORTLESS_STATE_DIR`.
+Portless stores state in the platform data directory:
+
+- Linux: `$XDG_DATA_HOME/portless` or `$HOME/.local/share/portless`
+- macOS: `$HOME/Library/Application Support/portless`
+- Windows: `%APPDATA%\portless`
+
+Override with `PORTLESS_STATE_DIR`.
 
 ### State files
 
 | File | Purpose |
 |------|---------|
 | `routes.json` | Maps hostnames to ports |
-| `routes.lock` | Prevents concurrent writes |
 | `proxy.pid` | PID of the running proxy |
 | `proxy.port` | Port the proxy is listening on |
-| `proxy.log` | Proxy daemon log output |
-| `proxy.lan` | Remembers LAN mode and stores the last known LAN IP |
+| `proxy.state` | Persisted proxy options (TLS, TLD, LAN, wildcard) |
+| `proxy.log` | Daemon log output |
+| `ca/ca.crt`, `ca/ca.key` | Local certificate authority |
+| `certs/` | Per-hostname leaf certificates |
+| `logs/` | Per-child stdout/stderr |
 
 ## Port assignment
 

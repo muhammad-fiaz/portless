@@ -1,12 +1,12 @@
 # Tailscale
 
 Share any Portless app over your Tailscale network with zero framework
-config. Each app is root-mounted on its own Tailscale HTTPS port (443, 8443,
-8444, ...) so no basePath configuration is needed.
+config. Portless registers a background `tailscale serve` mount that forwards
+the node's HTTPS endpoint to the app's local upstream port.
 
 ```sh
 portless myapp --tailscale next dev
-# -> https://myapp.tail1234.ts.net
+# -> https://<node>.<tailnet>.ts.net
 ```
 
 Or globally:
@@ -15,17 +15,23 @@ Or globally:
 PORTLESS_TAILSCALE=1 portless myapp next dev
 ```
 
+The default public HTTPS port is `443`. Set `PORTLESS_TAILSCALE_PORT` (or run
+one app at a time) to avoid conflicts when several apps are served from the
+same node. Tailscale routes by node, not by subdomain, so the returned URL is
+the node's DNS name rather than `<app>.<tailnet>`.
+
 ## Funnel
 
 Expose apps to the public internet through Tailscale Funnel:
 
 ```sh
 portless myapp --funnel next dev
-# -> https://myapp.tail1234.ts.net
+# -> https://<node>.<tailnet>.ts.net
 # (publicly accessible)
 ```
 
 `--funnel` implies `--tailscale`. Also configurable via `PORTLESS_FUNNEL=1`.
+Funnel only permits HTTPS ports `443`, `8443`, and `10000`.
 
 ## Environment
 

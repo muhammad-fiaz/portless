@@ -28,4 +28,4 @@ portless [--verbose] [--state-dir <path>] [--bypass] [command]
 | `hosts` | Manage `/etc/hosts` synchronization. |
 | `proxy` | Proxy control. |
 | `service` | Install/uninstall/status the OS startup service. |
-| `version` | Print version information. |
+| `version` | Print version information. |\n| `doctor` | Diagnose common configuration and runtime issues (`--fix` to auto-repair). |

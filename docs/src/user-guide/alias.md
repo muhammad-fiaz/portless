@@ -19,5 +19,5 @@ portless alias --remove my-postgres # remove the alias
 - The alias is a static route: `https://<name>.<tld>` → `127.0.0.1:<port>`.
 - Unlike `portless run`, the alias does not own a process. If nothing is
   listening on `<port>`, the proxy returns 502.
-- Aliases survive `portless prune` and `portless clean` only when explicitly
-  re-added.
+- Aliases survive `portless prune` (which skips them) but are removed by
+  `portless clean`, which deletes the registry.

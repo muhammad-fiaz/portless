@@ -19,6 +19,10 @@ use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// Set by the global `--bypass` flag for the current process.
+static CLI_BYPASS: AtomicBool = AtomicBool::new(false);
 
 /// Top-level CLI definition.
 #[derive(Debug, Parser)]
@@ -187,15 +191,7 @@ pub enum ServiceAction {
 /// Dispatch a parsed `Cli`.
 pub async fn run(cli: Cli) -> Result<()> {
     init_tracing(cli.global.verbose);
-    // PORTLESS=0 -> run the command directly.
-    if let Some(v) = &cli.global.bypass
-        && v == "0"
-    {
-        return Err(Error::Config(
-            "PORTLESS=0 detected: cannot be set in the global flag path; use `portless run --bypass` (not implemented) or unset the env var"
-                .into(),
-        ));
-    }
+    CLI_BYPASS.store(cli.global.bypass, Ordering::Relaxed);
     let paths = match &cli.global.state_dir {
         Some(p) => Paths::open(p)?,
         None => Paths::open_default()?,
@@ -353,7 +349,7 @@ async fn cmd_zero_arg(paths: Paths) -> Result<()> {
 }
 
 async fn run_monorepo(
-    _cfg: &PortlessConfig,
+    cfg: &PortlessConfig,
     project: &Project,
     cwd: &std::path::Path,
     _paths: &Paths,
@@ -364,22 +360,71 @@ async fn run_monorepo(
         _ => return Err(Error::Config("not a monorepo".into())),
     };
     let workspaces = Workspace::discover(cwd, kind).await?;
-    let mut started = 0usize;
-    for ws in &workspaces {
-        if ws.scripts.is_empty() || !ws.scripts.contains_key("dev") {
+    let exe = std::env::current_exe()?;
+    let mut set = tokio::task::JoinSet::new();
+    for ws in workspaces {
+        let app = cfg.app_config(&ws.rel_path);
+        let script = app
+            .and_then(|a| a.script.clone())
+            .unwrap_or_else(|| cfg.effective_script());
+        if !ws.scripts.contains_key(&script) {
             continue;
         }
-        println!(
-            "starting {} ({})",
-            ws.rel_path,
-            ws.name.clone().unwrap_or_default()
-        );
-        started += 1;
+        let pm = crate::discovery::package_manager::PackageManager::detect(&ws.absolute).await?;
+        let runner = pm.runner().to_string();
+        let display = app
+            .and_then(|a| a.name.clone())
+            .or_else(|| ws.name.clone())
+            .unwrap_or_else(|| {
+                ws.rel_path
+                    .rsplit('/')
+                    .next()
+                    .unwrap_or(&ws.rel_path)
+                    .to_string()
+            });
+        let name = sanitize_label(&display);
+        println!("starting {} ({})", ws.rel_path, display);
+        let mut cmd = tokio::process::Command::new(&exe);
+        cmd.args(["named", &name, &runner, "run", &script])
+            .current_dir(&ws.absolute);
+        set.spawn(async move {
+            let status = cmd.status().await;
+            (ws.rel_path, status)
+        });
     }
-    if started == 0 {
-        eprintln!("portless: no workspace packages with a 'dev' script found.");
-        eprintln!("  Run `portless run <command>` from an individual package directory.");
-        std::process::exit(1);
+    if set.is_empty() {
+        return Err(Error::Config(
+            "no workspace packages with a 'dev' script found; run `portless run <command>` from an individual package directory"
+                .into(),
+        ));
+    }
+    let mut failed = false;
+    while let Some(joined) = set.join_next().await {
+        match joined {
+            Ok((rel, Ok(status))) if status.success() => {
+                tracing::info!("workspace {rel} exited");
+            }
+            Ok((rel, Ok(status))) => {
+                eprintln!(
+                    "portless: workspace {rel} exited with {}",
+                    status.code().unwrap_or(1)
+                );
+                failed = true;
+            }
+            Ok((rel, Err(e))) => {
+                eprintln!("portless: workspace {rel} failed to run: {e}");
+                failed = true;
+            }
+            Err(e) => {
+                eprintln!("portless: workspace task panicked: {e}");
+                failed = true;
+            }
+        }
+    }
+    if failed {
+        return Err(Error::Config(
+            "one or more workspaces exited with errors".into(),
+        ));
     }
     Ok(())
 }
@@ -468,6 +513,35 @@ async fn ensure_proxy_running(paths: &Paths) -> Result<()> {
     }
 
     Ok(())
+}
+
+/// Register a Tailscale serve/funnel mount and return the public URL.
+async fn setup_tailscale(local_port: u16, funnel: bool) -> Option<String> {
+    let Ok(ts) = crate::tailscale::Tailscale::new() else {
+        eprintln!("portless: warning: tailscale CLI not found; continuing without sharing");
+        return None;
+    };
+    if let Err(e) = ts.preflight(funnel).await {
+        eprintln!("portless: warning: {e}; continuing without share");
+        return None;
+    }
+    let https_port = std::env::var("PORTLESS_TAILSCALE_PORT")
+        .ok()
+        .and_then(|s| s.parse::<u16>().ok())
+        .unwrap_or(443);
+    match ts.serve(local_port, funnel, https_port).await {
+        Ok(()) => match ts.serve_url(https_port) {
+            Ok(url) => url,
+            Err(e) => {
+                eprintln!("portless: warning: could not read tailnet URL: {e}");
+                None
+            }
+        },
+        Err(e) => {
+            eprintln!("portless: warning: tailscale serve failed: {e}");
+            None
+        }
+    }
 }
 
 /// Build the proxy-aware environment for a child process.
@@ -663,6 +737,31 @@ fn maybe_clear_stale_netlify_state(cwd: &std::path::Path) {
     }
 }
 
+/// Synchronize the Portless block in `/etc/hosts` from the current registry.
+///
+/// Best-effort: writing the system hosts file usually requires elevation, so
+/// failures are logged at debug level rather than interrupting a dev run.
+/// Disabled with `PORTLESS_SYNC_HOSTS=0`.
+async fn sync_hosts_best_effort(paths: &Paths) {
+    if Env::load().sync_hosts_disabled() {
+        return;
+    }
+    let Ok(registry) = Registry::open(paths.clone()).await else {
+        return;
+    };
+    let entries: Vec<HostsLine> = registry
+        .list()
+        .into_iter()
+        .map(|r| HostsLine {
+            ip: "127.0.0.1".into(),
+            hostnames: vec![r.hostname],
+        })
+        .collect();
+    if let Err(e) = hosts::sync(entries).await {
+        tracing::debug!("hosts sync skipped: {e}");
+    }
+}
+
 /// Register a route, spawn a child, wait for exit, unregister.
 #[allow(clippy::too_many_arguments)]
 async fn register_spawn_wait(
@@ -719,10 +818,12 @@ async fn register_spawn_wait(
     registry.remove(&full_host).await?;
     registry.insert(updated, true).await?;
     println!("https://{full_host} -> http://127.0.0.1:{port} (pid {pid})");
+    sync_hosts_best_effort(&paths).await;
     // Wait for the child to exit.
     let exit = child.wait().await?;
     // Unregister.
     let _ = registry.remove(&full_host).await;
+    sync_hosts_best_effort(&paths).await;
     let code = exit
         .status
         .and_then(|s| s.code())
@@ -740,6 +841,30 @@ async fn cmd_run(
     cmd: Vec<String>,
     paths: Paths,
 ) -> Result<()> {
+    let cwd = std::env::current_dir()?;
+    let cfg = PortlessConfig::load(&cwd).await?;
+    let bypass = CLI_BYPASS.load(Ordering::Relaxed)
+        || std::env::var("PORTLESS").ok().as_deref() == Some("0")
+        || cfg.proxy == Some(false);
+    if bypass {
+        let (program, args) = if cmd.is_empty() {
+            let pm = crate::discovery::package_manager::PackageManager::detect(&cwd).await?;
+            (
+                pm.runner().to_string(),
+                vec!["run".to_string(), script.clone()],
+            )
+        } else {
+            (cmd[0].clone(), cmd[1..].to_vec())
+        };
+        let status = std::process::Command::new(&program)
+            .args(&args)
+            .current_dir(&cwd)
+            .status()?;
+        if !status.success() {
+            std::process::exit(status.code().unwrap_or(1));
+        }
+        return Ok(());
+    }
     ensure_proxy_running(&paths).await?;
     let store = crate::state::proxy_state::Store::open(paths.clone()).await?;
     let state = store.snapshot().await;
@@ -747,8 +872,6 @@ async fn cmd_run(
     let lan_mode = state.lan;
     let https = state.https;
 
-    let cwd = std::env::current_dir()?;
-    let cfg = PortlessConfig::load(&cwd).await?;
     // Best-effort: clear a stale `.netlify/state.json` referencing a site
     // that is no longer in the user's Netlify account, which makes
     // `astro dev` (and similar @netlify/config-using tools) crash with
@@ -789,10 +912,7 @@ async fn cmd_run(
         .or(cfg.app_port)
         .unwrap_or_else(|| net::find_free_port(4000, 5000).unwrap_or(4000));
     let tailscale_url = if tailscale || funnel {
-        match crate::tailscale::Tailscale::new() {
-            Ok(ts) => ts.serve_url(&full_host).ok().flatten(),
-            Err(_) => None,
-        }
+        setup_tailscale(app_port, funnel).await
     } else {
         None
     };
@@ -883,10 +1003,7 @@ async fn cmd_named(
         None => net::find_free_port(4000, 5000)?,
     };
     let tailscale_url = if tailscale || funnel {
-        match crate::tailscale::Tailscale::new() {
-            Ok(ts) => ts.serve_url(&full_host).ok().flatten(),
-            Err(_) => None,
-        }
+        setup_tailscale(port, funnel).await
     } else {
         None
     };
@@ -954,13 +1071,9 @@ async fn cmd_get(name: String, no_worktree: bool, paths: Paths) -> Result<()> {
     let base = sanitize_label(&name);
     let full_host = compose_hostname(base, worktree_prefix, &tld);
     let host = Host::new(&full_host)?;
-    let registry = Registry::open(paths).await?;
-    if registry.get(host.as_str()).is_some() {
-        println!("{}", child_url(host.as_str(), https));
-    } else {
-        // Not registered; print the canonical URL anyway.
-        println!("{}", child_url(host.as_str(), https));
-    }
+    // `get` is a pure URL resolver; it works whether or not the route is
+    // currently registered.
+    println!("{}", child_url(host.as_str(), https));
     Ok(())
 }
 
@@ -971,9 +1084,23 @@ async fn cmd_alias(
     remove: bool,
     paths: Paths,
 ) -> Result<()> {
-    let registry = Registry::open(paths).await?;
+    let registry = Registry::open(paths.clone()).await?;
+    let tld = {
+        let store = crate::state::proxy_state::Store::open(paths).await.ok();
+        match store {
+            Some(store) => {
+                let snapshot = store.snapshot().await;
+                if !snapshot.tld.as_str().is_empty() {
+                    snapshot.tld.as_str().to_string()
+                } else {
+                    Env::load().tld().unwrap_or("localhost").to_string()
+                }
+            }
+            None => Env::load().tld().unwrap_or("localhost").to_string(),
+        }
+    };
     if remove {
-        let removed = registry.remove(&alias_name(&name)).await?;
+        let removed = registry.remove(&alias_name(&name, &tld)).await?;
         if removed.is_none() {
             return Err(Error::RouteNotFound(name));
         }
@@ -981,15 +1108,14 @@ async fn cmd_alias(
         return Ok(());
     }
     let port = port.ok_or_else(|| Error::Config("missing port".into()))?;
-    let host = alias_name(&name);
+    let host = alias_name(&name, &tld);
     let route = Route::alias(host, port);
     registry.insert(route, force).await?;
     println!("registered alias {name} -> 127.0.0.1:{port}");
     Ok(())
 }
 
-fn alias_name(name: &str) -> String {
-    let tld = Env::load().tld().unwrap_or("localhost").to_string();
+fn alias_name(name: &str, tld: &str) -> String {
     if name.contains('.') {
         name.to_string()
     } else {
@@ -1080,10 +1206,10 @@ async fn cmd_doctor(fix: bool, paths: Paths) -> Result<()> {
     let state = crate::state::proxy_state::Store::open(paths.clone())
         .await
         .ok();
-    let port = state
-        .as_ref()
-        .map(|s| futures::executor::block_on(s.snapshot()).port)
-        .unwrap_or(443);
+    let port = match &state {
+        Some(s) => s.snapshot().await.port,
+        None => 443,
+    };
     let addr: std::net::SocketAddr = format!("127.0.0.1:{port}")
         .parse()
         .unwrap_or_else(|_| "127.0.0.1:443".parse().unwrap());
@@ -1214,6 +1340,10 @@ async fn cmd_clean(paths: Paths) -> Result<()> {
     }
     // Remove hosts block.
     let _ = hosts::clean().await;
+    // Tear down any Tailscale serve/funnel mounts this user created.
+    if let Ok(ts) = crate::tailscale::Tailscale::new() {
+        let _ = ts.unserve().await;
+    }
     // Remove state directory (also removes the `logs/` subtree).
     if paths.is_inside(paths.root()) {
         let _ = tokio::fs::remove_dir_all(paths.root()).await;
@@ -1237,10 +1367,18 @@ async fn cmd_prune(force: bool, paths: Paths) -> Result<()> {
         }
         if !crate::process::pid_is_alive(r.pid) {
             removed.push(r.hostname.clone());
-            if force {
-                let _ = crate::process::signal_pid(r.pid, crate::process::Signal::Kill);
-            } else {
-                let _ = crate::process::kill_process(r.pid);
+            // The registered PID is gone, but the listener may belong to a
+            // restarted or detached child. Find and terminate it by port.
+            let listeners = crate::process::pids_listening_on(r.port);
+            for pid in listeners {
+                if pid == std::process::id() {
+                    continue;
+                }
+                if force {
+                    let _ = crate::process::signal_pid(pid, crate::process::Signal::Kill);
+                } else {
+                    let _ = crate::process::kill_process(pid);
+                }
             }
             let _ = registry.remove(&r.hostname).await;
         }
@@ -1300,41 +1438,103 @@ async fn cmd_hosts_clean() -> Result<()> {
 
 async fn cmd_proxy_start(opts: ProxyStartOpts, paths: Paths) -> Result<()> {
     let cfg = ProxyConfig {
-        bind: format!("0.0.0.0:{}", opts.port)
-            .parse()
-            .map_err(|e: std::net::AddrParseError| Error::config(e.to_string()))?,
+        bind: format!(
+            "{}:{}",
+            if opts.lan { "0.0.0.0" } else { "127.0.0.1" },
+            opts.port
+        )
+        .parse()
+        .map_err(|e: std::net::AddrParseError| Error::config(e.to_string()))?,
         https: !opts.no_tls,
         tld: Tld::new(opts.tld.clone())?,
         wildcard: opts.wildcard,
+        lan: opts.lan,
+        lan_ip: opts.ip.clone(),
         cert: opts.cert.clone(),
         key: opts.key.clone(),
+        dashboard: opts.dashboard,
     };
     let router = Arc::new(crate::routing::match_::Router::new());
     let server = ProxyServer::new(cfg.clone(), paths.clone(), router).await?;
-    // Persist state.
-    let store = crate::state::proxy_state::Store::open(paths.clone()).await?;
-    store.store(server.state()).await?;
-    // Write pid file.
-    let pid = std::process::id();
-    tokio::fs::write(paths.proxy_pid(), pid.to_string()).await?;
-    tokio::fs::write(paths.proxy_port(), opts.port.to_string()).await?;
-    println!("portless proxy started on port {}", opts.port);
+    let state = server.state();
+
     if opts.foreground {
-        server.run().await
-    } else {
-        // Daemonize: spawn and exit.
-        let (paths, cfg) = (paths, cfg);
-        std::process::Command::new(std::env::current_exe()?)
-            .args(["proxy", "start"])
-            .arg("--port")
-            .arg(opts.port.to_string())
-            .arg("--tld")
-            .arg(opts.tld.clone())
-            .arg("--foreground")
-            .spawn()?;
-        let _ = (paths, cfg);
-        Ok(())
+        // Persist state and our PID, then serve until a signal arrives.
+        let store = crate::state::proxy_state::Store::open(paths.clone()).await?;
+        store.store(state).await?;
+        tokio::fs::write(paths.proxy_pid(), std::process::id().to_string()).await?;
+        tokio::fs::write(paths.proxy_port(), opts.port.to_string()).await?;
+        println!("portless proxy listening on port {}", opts.port);
+        return server.run().await;
     }
+
+    // Daemonize: spawn a detached child that binds the port and owns the PID
+    // file. The parent only waits for readiness so failures surface here.
+    let exe = std::env::current_exe()?;
+    let mut args: Vec<String> = vec![
+        "proxy".into(),
+        "start".into(),
+        "--port".into(),
+        opts.port.to_string(),
+        "--tld".into(),
+        opts.tld.clone(),
+        "--foreground".into(),
+    ];
+    if opts.no_tls {
+        args.push("--no-tls".into());
+    }
+    if opts.wildcard {
+        args.push("--wildcard".into());
+    }
+    if opts.lan {
+        args.push("--lan".into());
+    }
+    if let Some(ip) = &opts.ip {
+        args.push("--ip".into());
+        args.push(ip.clone());
+    }
+    if let Some(cert) = &opts.cert {
+        args.push("--cert".into());
+        args.push(cert.display().to_string());
+    }
+    if let Some(key) = &opts.key {
+        args.push("--key".into());
+        args.push(key.display().to_string());
+    }
+    if let Some(port) = opts.dashboard {
+        args.push("--dashboard".into());
+        args.push(port.to_string());
+    }
+    let mut child = {
+        let log = crate::process::logs::open_for_append(&paths.proxy_log())?;
+        let log_err = log.try_clone()?;
+        std::process::Command::new(exe)
+            .args(&args)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::from(log))
+            .stderr(std::process::Stdio::from(log_err))
+            .spawn()?
+    };
+
+    let addr: std::net::SocketAddr = format!("127.0.0.1:{}", opts.port)
+        .parse()
+        .map_err(|e: std::net::AddrParseError| Error::config(e.to_string()))?;
+    for _ in 0..50 {
+        if net::tcp_probe(addr, std::time::Duration::from_millis(100)).unwrap_or(false) {
+            println!("portless proxy started on port {}", opts.port);
+            return Ok(());
+        }
+        if let Ok(Some(status)) = child.try_wait() {
+            return Err(Error::Proxy(format!(
+                "proxy process exited during startup ({status}); run with --foreground for logs"
+            )));
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    // Still starting (e.g. slow CA generation); report success since the
+    // process is alive and the PID file will be written when it binds.
+    println!("portless proxy starting on port {}", opts.port);
+    Ok(())
 }
 
 async fn cmd_proxy_stop(paths: Paths) -> Result<()> {
