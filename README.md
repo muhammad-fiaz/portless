@@ -95,6 +95,16 @@ portless
 
 </details>
 
+## Language support
+
+Portless is language-agnostic: every command runs through the same proxy.
+The child process receives `PORT` and `HOST`; if it honors those, routing is
+automatic. Runtimes that cannot read `PORT` can be pinned with
+`--app-port <port>` (the value must match what the server binds). Known
+JavaScript/TypeScript frameworks get `--port` / `--host` injected
+automatically. See the [language support guide](docs/src/user-guide/languages.md)
+for details and limitations.
+
 ## Commands
 
 ```

@@ -24,6 +24,7 @@
   - [`portless proxy`](./user-guide/proxy.md)
   - [`portless service`](./user-guide/service.md)
 - [HTTPS](./user-guide/https.md)
+- [Language support](./user-guide/languages.md)
 - [Configuration](./user-guide/configuration.md)
   - [`portless.json`](./user-guide/portless-json.md)
   - [Monorepo](./user-guide/monorepo.md)
