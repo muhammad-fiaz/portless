@@ -1,8 +1,7 @@
 # Public API
 
 Portless is a binary-first project, but the core library can also be embedded
-into custom tooling. The crate is not published to crates.io yet, so depend on
-it directly from the `main` branch on GitHub.
+into custom tooling. Depend on it directly from the `main` branch on GitHub.
 
 ## Library
 

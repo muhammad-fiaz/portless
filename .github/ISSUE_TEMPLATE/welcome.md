@@ -29,7 +29,7 @@ portless run npm run dev
 
 ## Useful links
 
-- 📖 [Documentation](https://docs.rs/portless)
+- 📖 [Documentation](https://muhammad-fiaz.github.io/portless)
 - 🌐 [Website](https://muhammad-fiaz.github.io/portless)
 - 💬 [Discussions](https://github.com/muhammad-fiaz/portless/discussions)
 - 🐛 [Report a bug](https://github.com/muhammad-fiaz/portless/issues/new/choose)
