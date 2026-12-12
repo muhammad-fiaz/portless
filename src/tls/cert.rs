@@ -95,6 +95,9 @@ pub fn generate_for(hostname: &str, ca: &Ca) -> Result<CertPair> {
         KeyUsagePurpose::KeyEncipherment,
     ];
     params.extended_key_usages = vec![rcgen::ExtendedKeyUsagePurpose::ServerAuth];
+    // OpenSSL 3.x (and Windows Schannel) require the Authority Key Identifier
+    // on leaf certificates so the chain can be built to the local CA.
+    params.use_authority_key_identifier_extension = true;
     // Derive a stable serial number from the hostname.
     let mut h = Sha256::new();
     h.update(hostname.as_bytes());

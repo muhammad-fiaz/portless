@@ -8,7 +8,7 @@ use crate::discovery::Project;
 use crate::hosts::{self, HostsLine};
 use crate::platform::Paths;
 use crate::proxy::server::{ProxyConfig, ProxyServer};
-use crate::routing::hostname::{Host, sanitize_label};
+use crate::routing::hostname::{Host, sanitize_host_input, sanitize_label};
 use crate::routing::match_::Route;
 use crate::routing::tld::Tld;
 use crate::service::ServiceManager;
@@ -881,7 +881,7 @@ async fn cmd_run(
         maybe_clear_stale_netlify_state(&cwd);
     }
     let base_name = match name {
-        Some(n) => sanitize_label(&n),
+        Some(n) => sanitize_host_input(&n),
         None => sanitize_label(
             &cfg.effective_name(&cwd, &crate::discovery::project::ProjectKind::Single)
                 .await,
@@ -995,7 +995,7 @@ async fn cmd_named(
         .ok()
         .flatten()
         .and_then(|w| w.hostname_prefix());
-    let base = sanitize_label(&name);
+    let base = sanitize_host_input(&name);
     let full_host = compose_hostname(base, worktree_prefix, &tld);
     let _ = Host::new(&full_host)?;
     let port = match app_port {
@@ -1068,7 +1068,7 @@ async fn cmd_get(name: String, no_worktree: bool, paths: Paths) -> Result<()> {
             .flatten()
             .and_then(|w| w.hostname_prefix())
     };
-    let base = sanitize_label(&name);
+    let base = sanitize_host_input(&name);
     let full_host = compose_hostname(base, worktree_prefix, &tld);
     let host = Host::new(&full_host)?;
     // `get` is a pure URL resolver; it works whether or not the route is

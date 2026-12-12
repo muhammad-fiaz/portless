@@ -71,7 +71,13 @@ impl Registry {
         }
         let data = if fs::is_file(&file).await {
             let bytes = fs::read(&file).await?;
-            serde_json::from_slice::<RegistryFile>(&bytes).unwrap_or_default()
+            if bytes.iter().all(|b| b.is_ascii_whitespace()) {
+                RegistryFile::new()
+            } else {
+                serde_json::from_slice::<RegistryFile>(&bytes).map_err(|e| {
+                    Error::Config(format!("parse routes file {}: {e}", file.display()))
+                })?
+            }
         } else {
             RegistryFile::new()
         };
@@ -306,5 +312,13 @@ mod tests {
         // Re-open and check
         let reg2 = Registry::open(paths).await.unwrap();
         assert_eq!(reg2.get("myapp.localhost").unwrap().port, 3000);
+    }
+
+    #[tokio::test]
+    async fn corrupt_routes_file_is_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::open(dir.path()).unwrap();
+        std::fs::write(paths.routes_file(), b"{ not json").unwrap();
+        assert!(Registry::open(paths).await.is_err());
     }
 }

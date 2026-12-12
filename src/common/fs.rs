@@ -26,20 +26,39 @@ pub async fn read_string(path: impl AsRef<Path>) -> Result<String> {
 }
 
 /// Write a string atomically: write to temp file, then rename.
+///
+/// On Windows a concurrent reader or writer can briefly hold the destination
+/// open, which makes the rename fail with access denied. Retry briefly, then
+/// fall back to an in-place write so callers still make progress.
 pub async fn write_atomic(path: impl AsRef<Path>, data: impl AsRef<[u8]>) -> Result<()> {
     let path = path.as_ref();
+    let bytes = data.as_ref();
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).await?;
     }
     let parent = path.parent().unwrap_or_else(|| Path::new("."));
-    let tmp = tempfile::Builder::new()
+    let mut tmp = tempfile::Builder::new()
         .prefix(".portless.")
         .suffix(".tmp")
         .tempfile_in(parent)?;
-    fs::write(tmp.path(), data.as_ref()).await?;
-    tmp.persist(path).map_err(|e| {
-        crate::common::Error::Io(std::io::Error::other(format!("atomic rename failed: {e}")))
-    })?;
+    fs::write(tmp.path(), bytes).await?;
+
+    let mut delay_ms = 10u64;
+    for attempt in 0..8 {
+        match tmp.persist(path) {
+            Ok(_) => return Ok(()),
+            Err(err) if attempt < 7 => {
+                tmp = err.file;
+                tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
+                delay_ms = (delay_ms * 2).min(160);
+            }
+            Err(err) => {
+                tracing::debug!("atomic rename failed after retries, writing in place: {err}");
+                fs::write(path, bytes).await?;
+                return Ok(());
+            }
+        }
+    }
     Ok(())
 }
 
@@ -73,4 +92,18 @@ pub async fn is_dir(path: impl AsRef<Path>) -> bool {
         .await
         .map(|m| m.is_dir())
         .unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn write_atomic_overwrites_existing_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.json");
+        write_atomic(&path, b"first").await.unwrap();
+        write_atomic(&path, b"second").await.unwrap();
+        assert_eq!(tokio::fs::read(&path).await.unwrap(), b"second");
+    }
 }

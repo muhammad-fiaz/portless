@@ -193,6 +193,24 @@ pub fn sanitize_label(input: &str) -> String {
     out
 }
 
+/// Sanitize a user-provided hostname fragment while preserving subdomain dots.
+///
+/// Each dot-separated label is sanitized individually, so `api.web` stays
+/// `api.web` instead of collapsing to `api-web`.
+pub fn sanitize_host_input(input: &str) -> String {
+    let parts: Vec<String> = input
+        .trim_matches('.')
+        .split('.')
+        .filter(|part| !part.is_empty())
+        .map(sanitize_label)
+        .collect();
+    if parts.is_empty() {
+        "app".to_string()
+    } else {
+        parts.join(".")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -256,5 +274,14 @@ mod tests {
         let long = "a".repeat(100);
         let s = sanitize_label(&long);
         assert!(s.len() <= Host::MAX_LABEL_LEN);
+    }
+
+    #[test]
+    fn sanitize_host_input_preserves_subdomains() {
+        assert_eq!(sanitize_host_input("api.web"), "api.web");
+        assert_eq!(sanitize_host_input("API.Web"), "api.web");
+        assert_eq!(sanitize_host_input("api.bad name!"), "api.bad-name");
+        assert_eq!(sanitize_host_input("..api..web.."), "api.web");
+        assert_eq!(sanitize_host_input("..."), "app");
     }
 }
