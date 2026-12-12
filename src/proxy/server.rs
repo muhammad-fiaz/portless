@@ -350,3 +350,238 @@ async fn shutdown_signal() {
         let _ = signal::ctrl_c().await;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::routing::match_::Route;
+    use bytes::Bytes;
+    use http::{Request, Response, StatusCode};
+    use http_body_util::{BodyExt, Full};
+    use hyper::body::Incoming;
+    use hyper::service::service_fn;
+    use hyper_util::client::legacy::Client;
+    use hyper_util::rt::{TokioExecutor, TokioIo};
+    use rustls_pki_types::{CertificateDer, ServerName};
+    use std::convert::Infallible;
+    use std::time::Duration;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::{TcpListener, TcpStream};
+    use tokio_rustls::TlsConnector;
+
+    async fn start_upstream() -> (u16, tokio::task::JoinHandle<()>) {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let handle = tokio::spawn(async move {
+            loop {
+                let Ok((stream, _)) = listener.accept().await else {
+                    return;
+                };
+                tokio::spawn(async move {
+                    let io = TokioIo::new(stream);
+                    let svc = service_fn(|req: Request<Incoming>| async move {
+                        let host = req
+                            .headers()
+                            .get("host")
+                            .and_then(|v| v.to_str().ok())
+                            .unwrap_or("")
+                            .to_string();
+                        let proto = req
+                            .headers()
+                            .get("x-forwarded-proto")
+                            .and_then(|v| v.to_str().ok())
+                            .unwrap_or("")
+                            .to_string();
+                        let body = format!("host={host};path={};proto={proto}", req.uri().path());
+                        Ok::<_, Infallible>(
+                            Response::builder()
+                                .status(StatusCode::OK)
+                                .header("content-type", "text/plain")
+                                .body(Full::new(Bytes::from(body)))
+                                .unwrap(),
+                        )
+                    });
+                    let _ = hyper::server::conn::http1::Builder::new()
+                        .serve_connection(io, svc)
+                        .await;
+                });
+            }
+        });
+        (port, handle)
+    }
+
+    async fn wait_ready(addr: SocketAddr) {
+        for _ in 0..100 {
+            if TcpStream::connect(addr).await.is_ok() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("proxy did not start on {addr}");
+    }
+
+    fn plain_config(port: u16) -> ProxyConfig {
+        ProxyConfig {
+            bind: format!("127.0.0.1:{port}").parse().unwrap(),
+            https: false,
+            tld: Tld::new("localhost").unwrap(),
+            wildcard: false,
+            lan: false,
+            lan_ip: None,
+            cert: None,
+            key: None,
+            dashboard: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn routes_by_host_and_forwards_headers() {
+        let (upstream_port, upstream) = start_upstream().await;
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::open(dir.path()).unwrap();
+        let registry = Registry::open(paths.clone()).await.unwrap();
+        registry
+            .insert(
+                Route::new("myapp.localhost", upstream_port, 0, None, vec![]),
+                true,
+            )
+            .await
+            .unwrap();
+
+        let proxy_port = crate::common::net::find_free_port(45_000, 46_000).unwrap();
+        let bind: SocketAddr = format!("127.0.0.1:{proxy_port}").parse().unwrap();
+        let server = ProxyServer::new(
+            plain_config(proxy_port),
+            paths,
+            Arc::new(Default::default()),
+        )
+        .await
+        .unwrap();
+        let task = tokio::spawn(server.run());
+        wait_ready(bind).await;
+
+        let client: Client<_, Full<Bytes>> = Client::builder(TokioExecutor::new()).build_http();
+        let req = Request::builder()
+            .uri(format!("http://127.0.0.1:{proxy_port}/hello?x=1"))
+            .header("host", "myapp.localhost")
+            .body(Full::new(Bytes::new()))
+            .unwrap();
+        let resp = client.request(req).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let body = resp.into_body().collect().await.unwrap().to_bytes();
+        let text = String::from_utf8_lossy(&body);
+        assert!(text.contains("host=myapp.localhost"), "{text}");
+        assert!(text.contains("path=/hello"), "{text}");
+        assert!(text.contains("proto=http"), "{text}");
+
+        task.abort();
+        upstream.abort();
+    }
+
+    #[tokio::test]
+    async fn unknown_host_returns_404() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::open(dir.path()).unwrap();
+        let _registry = Registry::open(paths.clone()).await.unwrap();
+
+        let proxy_port = crate::common::net::find_free_port(46_000, 47_000).unwrap();
+        let bind: SocketAddr = format!("127.0.0.1:{proxy_port}").parse().unwrap();
+        let server = ProxyServer::new(
+            plain_config(proxy_port),
+            paths,
+            Arc::new(Default::default()),
+        )
+        .await
+        .unwrap();
+        let task = tokio::spawn(server.run());
+        wait_ready(bind).await;
+
+        let client: Client<_, Full<Bytes>> = Client::builder(TokioExecutor::new()).build_http();
+        let req = Request::builder()
+            .uri(format!("http://127.0.0.1:{proxy_port}/"))
+            .header("host", "missing.localhost")
+            .body(Full::new(Bytes::new()))
+            .unwrap();
+        let resp = client.request(req).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn https_handshake_routes_with_trusted_local_ca() {
+        let upstream = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let upstream_port = upstream.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            loop {
+                let Ok((stream, _)) = upstream.accept().await else {
+                    return;
+                };
+                tokio::spawn(async move {
+                    let io = TokioIo::new(stream);
+                    let svc = service_fn(|_req: Request<Incoming>| async move {
+                        Ok::<_, Infallible>(
+                            Response::builder()
+                                .header("content-type", "text/plain")
+                                .body(Full::new(Bytes::from("secure upstream")))
+                                .unwrap(),
+                        )
+                    });
+                    let _ = hyper::server::conn::http1::Builder::new()
+                        .serve_connection(io, svc)
+                        .await;
+                });
+            }
+        });
+
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::open(dir.path()).unwrap();
+        let ca = Ca::open(&paths).await.unwrap();
+        let registry = Registry::open(paths.clone()).await.unwrap();
+        registry
+            .insert(
+                Route::new("myapp.localhost", upstream_port, 0, None, vec![]),
+                true,
+            )
+            .await
+            .unwrap();
+
+        let proxy_port = crate::common::net::find_free_port(47_000, 48_000).unwrap();
+        let bind: SocketAddr = format!("127.0.0.1:{proxy_port}").parse().unwrap();
+        let cfg = ProxyConfig {
+            https: true,
+            ..plain_config(proxy_port)
+        };
+        let server = ProxyServer::new(cfg, paths, Arc::new(Default::default()))
+            .await
+            .unwrap();
+        let task = tokio::spawn(server.run());
+        wait_ready(bind).await;
+
+        let mut roots = rustls::RootCertStore::empty();
+        roots
+            .add(CertificateDer::from(ca.cert_der().unwrap()))
+            .unwrap();
+        let client = rustls::ClientConfig::builder_with_provider(
+            rustls::crypto::aws_lc_rs::default_provider().into(),
+        )
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+        let connector = TlsConnector::from(Arc::new(client));
+        let tcp = TcpStream::connect(bind).await.unwrap();
+        let name = ServerName::try_from("myapp.localhost").unwrap();
+        let mut tls = connector.connect(name, tcp).await.unwrap();
+
+        let request = "GET /secure HTTP/1.1\r\nHost: myapp.localhost\r\nConnection: close\r\n\r\n";
+        tls.write_all(request.as_bytes()).await.unwrap();
+        let mut response = Vec::new();
+        tls.read_to_end(&mut response).await.unwrap();
+        let text = String::from_utf8_lossy(&response);
+        assert!(text.starts_with("HTTP/1.1 200"), "{text}");
+        assert!(text.contains("secure upstream"), "{text}");
+
+        task.abort();
+    }
+}
