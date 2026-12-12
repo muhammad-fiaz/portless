@@ -160,15 +160,14 @@ pub fn pids_listening_on(port: u16) -> Vec<u32> {
                 if !line.contains(&needle) {
                     continue;
                 }
-                if let Some(rest) = line.split("pid=").nth(1) {
-                    if let Some(pid) = rest
+                if let Some(rest) = line.split("pid=").nth(1)
+                    && let Some(pid) = rest
                         .split(|c: char| !c.is_ascii_digit())
                         .next()
                         .and_then(|s| s.parse::<u32>().ok())
-                        && !pids.contains(&pid)
-                    {
-                        pids.push(pid);
-                    }
+                    && !pids.contains(&pid)
+                {
+                    pids.push(pid);
                 }
             }
             return pids;
