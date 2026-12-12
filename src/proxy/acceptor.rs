@@ -22,24 +22,32 @@ impl Acceptor {
     /// Build a new acceptor from a certificate loader.
     pub fn new(loader: Arc<CertLoader>) -> Result<Self> {
         let resolver = Arc::new(SniResolver { loader });
-        let config = rustls::ServerConfig::builder()
-            .with_no_client_auth()
-            .with_cert_resolver(resolver);
+        let config = rustls::ServerConfig::builder_with_provider(
+            rustls::crypto::aws_lc_rs::default_provider().into(),
+        )
+        .with_safe_default_protocol_versions()
+        .map_err(|e| crate::common::Error::Tls(format!("rustls: {e}")))?
+        .with_no_client_auth()
+        .with_cert_resolver(resolver);
         Ok(Self {
             config: Arc::new(config),
         })
     }
 
     /// A rustls server config that is enabled with HTTP/2.
-    pub fn with_http2(self, loader: Arc<CertLoader>) -> Self {
+    pub fn with_http2(self, loader: Arc<CertLoader>) -> Result<Self> {
         let resolver = Arc::new(SniResolver { loader });
-        let mut config = rustls::ServerConfig::builder()
-            .with_no_client_auth()
-            .with_cert_resolver(resolver);
+        let mut config = rustls::ServerConfig::builder_with_provider(
+            rustls::crypto::aws_lc_rs::default_provider().into(),
+        )
+        .with_safe_default_protocol_versions()
+        .map_err(|e| crate::common::Error::Tls(format!("rustls: {e}")))?
+        .with_no_client_auth()
+        .with_cert_resolver(resolver);
         config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
-        Self {
+        Ok(Self {
             config: Arc::new(config),
-        }
+        })
     }
 }
 

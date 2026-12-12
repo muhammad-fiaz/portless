@@ -42,7 +42,7 @@ impl Route {
             pid,
             command,
             args,
-            started_at: chrono::Utc::now().to_rfc3339(),
+            started_at: crate::common::now_rfc3339(),
             alias: false,
             metadata: serde_json::Value::Null,
         }
@@ -56,7 +56,7 @@ impl Route {
             pid: 0,
             command: None,
             args: vec![],
-            started_at: chrono::Utc::now().to_rfc3339(),
+            started_at: crate::common::now_rfc3339(),
             alias: true,
             metadata: serde_json::Value::Null,
         }

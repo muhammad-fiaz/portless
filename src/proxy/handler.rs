@@ -156,12 +156,12 @@ impl Handler {
         let uri = req.uri().clone();
         // We assume hyper is already upgrading via `on_upgrade`. For a
         // minimal implementation we don't pipe the WebSocket through; the
-        // TCP-level tunnel is created by `handle_tcp`. The actix-web
-        // integration handles real upgrades; this stub returns an error
-        // for HTTP/1.1 raw upgrade. Callers should use `handle_tcp`.
+        // TCP-level tunnel is created by `handle_tcp`, which handles real
+        // upgrades. This stub returns an error for HTTP/1.1 raw upgrade.
+        // Callers should use `handle_tcp`.
         let _ = (method, uri, port);
         Err(Error::NotImplemented(
-            "HTTP/1.1 raw upgrade not supported by this handler; use actix-web".into(),
+            "HTTP/1.1 raw upgrade not supported by this handler; use the TCP tunnel".into(),
         ))
     }
 }

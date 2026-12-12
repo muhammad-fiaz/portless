@@ -2,6 +2,7 @@
 
 use crate::common::Result;
 use crate::config::portless_json::PackageJsonShape;
+use saphyr::LoadableYamlNode;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -51,16 +52,23 @@ impl MonorepoKind {
         match self {
             Self::Pnpm => {
                 let bytes = tokio::fs::read(dir.join("pnpm-workspace.yaml")).await?;
-                let yaml: serde_yaml::Value = serde_yaml::from_slice(&bytes).map_err(|e| {
+                let text = std::str::from_utf8(&bytes).map_err(|e| {
                     crate::common::Error::Config(format!("pnpm-workspace.yaml: {e}"))
                 })?;
-                if let Some(packages) = yaml.get("packages").and_then(|v| v.as_sequence()) {
-                    return Ok(packages
-                        .iter()
-                        .filter_map(|v| v.as_str().map(String::from))
-                        .collect());
-                }
-                Ok(vec![])
+                let docs = saphyr::Yaml::load_from_str(text).map_err(|e| {
+                    crate::common::Error::Config(format!("pnpm-workspace.yaml: {e}"))
+                })?;
+                let Some(root) = docs.first() else {
+                    return Ok(vec![]);
+                };
+                let Some(packages) = root.as_mapping_get("packages").and_then(|v| v.as_vec())
+                else {
+                    return Ok(vec![]);
+                };
+                Ok(packages
+                    .iter()
+                    .filter_map(|v| v.as_str().map(String::from))
+                    .collect())
             }
             Self::Npm | Self::Yarn | Self::Bun => {
                 let bytes = tokio::fs::read(dir.join("package.json")).await?;

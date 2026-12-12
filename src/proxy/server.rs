@@ -88,7 +88,7 @@ impl ProxyServer {
         if server.config.https {
             let ca = Arc::new(Ca::open(&server.paths).await?);
             let loader = Arc::new(CertLoader::new(ca, server.paths.clone()));
-            let acceptor = Acceptor::new(loader.clone())?.with_http2(loader.clone());
+            let acceptor = Acceptor::new(loader.clone())?.with_http2(loader.clone())?;
             server.cert_loader = Some(loader);
             server.acceptor = Some(acceptor);
         }
