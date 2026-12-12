@@ -8,9 +8,6 @@ Install from the `main` branch on GitHub:
 cargo install --git https://github.com/muhammad-fiaz/portless --branch main
 ```
 
-Or download a pre-built binary from
-[GitHub Releases](https://github.com/muhammad-fiaz/portless/releases).
-
 ## Trust the local CA
 
 ```sh

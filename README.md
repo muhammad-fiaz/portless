@@ -54,20 +54,6 @@ cd portless
 cargo install --path .
 ```
 
-### Pre-built binaries
-
-Download a release binary for your platform from
-[Releases](https://github.com/muhammad-fiaz/portless/releases), or use the
-one-line installer:
-
-```sh
-# macOS / Linux
-curl -fsSL https://raw.githubusercontent.com/muhammad-fiaz/portless/main/scripts/install.sh | sh
-
-# Windows (PowerShell)
-irm https://raw.githubusercontent.com/muhammad-fiaz/portless/main/scripts/install.ps1 | iex
-```
-
 ## Quick start
 
 ```sh
