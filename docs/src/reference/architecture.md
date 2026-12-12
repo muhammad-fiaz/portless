@@ -52,7 +52,7 @@ src/
   process/                child management
   config/                 configuration
   state/                  persistent state
-  dashboard/              actix-web dashboard
+  dashboard/              dashboard HTTP server
   service/                OS service
   tailscale/              Tailscale serve/funnel
   worktree/               git worktree detection

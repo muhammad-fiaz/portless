@@ -27,6 +27,6 @@ pub fn status(routes: Vec<Route>, proxy: Option<ProxyState>, metrics: &Metrics) 
         routes,
         proxy,
         metrics: metrics.snapshot(),
-        server_time: chrono::Utc::now().to_rfc3339(),
+        server_time: crate::common::now_rfc3339(),
     }
 }

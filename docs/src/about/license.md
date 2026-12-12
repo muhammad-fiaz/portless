@@ -34,8 +34,6 @@ Notable direct dependencies:
 | `dashmap` | MIT |
 | `arc-swap` | Apache-2.0 / MIT |
 | `tracing` | MIT |
-| `actix-web` | MIT |
-| `awc` | MIT |
 | `h2` | MIT |
 | `quinn` | Apache-2.0 / MIT |
 | `libmdns` | MIT |
