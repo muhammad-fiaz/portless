@@ -209,72 +209,8 @@ jobs:
 
           ## Installation
 
-          Download the appropriate binary for your platform from the assets below, or use the
-          one-line installer for your platform.
-
           ```bash
-          # macOS / Linux (bash, zsh, fish, etc.)
-          curl -fsSL https://raw.githubusercontent.com/muhammad-fiaz/portless/main/scripts/install.sh | sh
-
-          # Windows PowerShell
-          irm https://raw.githubusercontent.com/muhammad-fiaz/portless/main/scripts/install.ps1 | iex
-
-          # Windows cmd
-          curl -fsSL -o install.bat https://raw.githubusercontent.com/muhammad-fiaz/portless/main/scripts/install.bat && install.bat
-          ```
-
-          | Platform | File | Description |
-          |----------|------|-------------|
-          | Linux (x86_64) | `portless-linux-amd64.tar.gz` | 64-bit Linux |
-          | Linux (ARM64) | `portless-linux-arm64.tar.gz` | 64-bit ARM Linux (Raspberry Pi 4+, AWS Graviton) |
-          | macOS (Intel) | `portless-macos-amd64.tar.gz` | Intel Mac |
-          | macOS (Apple Silicon) | `portless-macos-arm64.tar.gz` | M1/M2/M3/M4 Mac |
-          | Windows (x86_64) | `portless-windows-amd64.zip` | 64-bit Windows |
-          | Windows (ARM64) | `portless-windows-arm64.zip` | 64-bit Windows on ARM (Surface Pro X, etc.) |
-          | Debian (.deb) | `portless_*.deb.gz` | Debian/Ubuntu package |
-
-          ### Quick Start
-
-          ```bash
-          # Linux/macOS
-          tar -xzf portless-linux-amd64.tar.gz
-          chmod +x portless-linux-amd64
-          sudo mv portless-linux-amd64 /usr/local/bin/portless
-
-          # Start using it
-          portless trust  # one-time: install the local CA
-          portless run npm run dev
-          ```
-
-          ```powershell
-          # Windows (PowerShell)
-          Expand-Archive -Path portless-windows-amd64.zip -DestinationPath .
-          Move-Item portless-windows-amd64.exe C:\Windows\System32\portless.exe
-
-          # Start using it
-          portless trust
-          portless run npm run dev
-          ```
-
-          ```bash
-          # Debian/Ubuntu
-          tar -xzf portless_*.deb.gz
-          sudo dpkg -i portless_*.deb
-
-          portless trust
-          portless run npm run dev
-          ```
-
-          ### Verify Checksum
-
-          ```bash
-          # Linux/macOS
-          sha256sum -c portless-linux-amd64.tar.gz.sha256
-
-          # Windows (PowerShell)
-          $hash = (Get-FileHash -Algorithm SHA256 portless-windows-amd64.zip).Hash.ToLower()
-          $expected = (Get-Content portless-windows-amd64.zip.sha256).Split(" ")[0]
-          if ($hash -eq $expected) { Write-Host "Checksum OK" } else { Write-Host "Checksum mismatch!" }
+          cargo install --git https://github.com/muhammad-fiaz/portless --branch main
           ```
 
           ## Documentation
