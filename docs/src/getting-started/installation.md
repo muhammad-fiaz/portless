@@ -7,10 +7,6 @@
 
 ## From source
 
-> [!IMPORTANT]
-> Portless is not published to crates.io yet. Until the first crate release,
-> install directly from the `main` branch on GitHub.
-
 Install directly from GitHub `main` (recommended):
 
 ```sh

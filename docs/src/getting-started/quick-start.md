@@ -2,8 +2,7 @@
 
 ## Install
 
-Install from the `main` branch on GitHub (Portless is not published to
-crates.io yet):
+Install from the `main` branch on GitHub:
 
 ```sh
 cargo install --git https://github.com/muhammad-fiaz/portless --branch main

@@ -40,10 +40,6 @@ Portless gives every dev server a stable, named `https://<name>.<tld>` URL.
 
 ## Installation
 
-> [!IMPORTANT]
-> Portless is not published to crates.io yet. Until the first crate release,
-> install directly from the `main` branch on GitHub.
-
 ### From GitHub (main branch, recommended)
 
 ```sh
