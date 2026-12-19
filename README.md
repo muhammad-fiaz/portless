@@ -8,6 +8,7 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Build Status](https://github.com/muhammad-fiaz/portless/workflows/CI/badge.svg)](https://github.com/muhammad-fiaz/portless/actions)
 [![Rust](https://img.shields.io/badge/rust-stable-orange.svg)](https://www.rust-lang.org)
+<a href="https://github.com/sponsors/muhammad-fiaz"><img src="https://img.shields.io/badge/GitHub%20Sponsors-Sponsor-181717?logo=github" alt="GitHub Sponsors"></a>
 
 </div>
 
@@ -151,7 +152,7 @@ portless help                             # Show help
 | `PORTLESS_FUNNEL`         | `1` to share via Tailscale Funnel                    | off                |
 | `PORTLESS_DASHBOARD`      | Dashboard port when the proxy starts                 | off                |
 | `PORTLESS_STATE_DIR`      | Override state directory                             | platform data dir  |
-| `PORTLESS_APP_PORT`       | Use a fixed port for the child process               | random 4000–4999   |
+| `PORTLESS_APP_PORT`       | Use a fixed port for the child process               | random 4000-4999   |
 | `PORTLESS_URL`            | Injected into child: the public URL                  | -                  |
 | `PORTLESS_TAILSCALE_URL`  | Injected into child: the Tailscale URL               | -                  |
 
@@ -161,12 +162,12 @@ portless help                             # Show help
 
 ```json
 {
-  "name": "myapp",
-  "script": "dev",
-  "apps": {
-    "apps/web": { "name": "web" },
-    "apps/api": { "name": "api" }
-  }
+ "name": "myapp",
+ "script": "dev",
+ "apps": {
+ "apps/web": { "name": "web" },
+ "apps/api": { "name": "api" }
+ }
 }
 ```
 
@@ -235,3 +236,7 @@ This project is licensed under the Apache-2.0 License. See the [LICENSE](LICENSE
 
 - **[Portless by Vercel Labs](https://github.com/vercel-labs/portless)** - the original concept and design that inspired this project. This Rust reimplementation is independent and not a fork.
 - All contributors - see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Support
+
+If this project helps you, support its development through [GitHub Sponsors](https://github.com/sponsors/muhammad-fiaz).

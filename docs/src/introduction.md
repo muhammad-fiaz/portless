@@ -98,4 +98,3 @@ Apache-2.0 © 2026 [Muhammad Fiaz](https://muhammad-fiaz.github.io/portless).
 
 - Website: <https://muhammad-fiaz.github.io/portless>
 - Repository: <https://github.com/muhammad-fiaz/portless>
-- Funding: <https://pay.muhammadfiaz.com>

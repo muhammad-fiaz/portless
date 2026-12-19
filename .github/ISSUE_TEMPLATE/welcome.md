@@ -34,7 +34,7 @@ portless run npm run dev
 - 💬 [Discussions](https://github.com/muhammad-fiaz/portless/discussions)
 - 🐛 [Report a bug](https://github.com/muhammad-fiaz/portless/issues/new/choose)
 - 💡 [Request a feature](https://github.com/muhammad-fiaz/portless/issues/new/choose)
-- 💖 [Sponsor the maintainer](https://pay.muhammadfiaz.com)
+- 💖 [Sponsor the maintainer](https://github.com/sponsors/muhammad-fiaz)
 
 ## How to get involved
 
@@ -42,7 +42,6 @@ portless run npm run dev
 - 🐛 Report bugs and request features via the issue templates
 - 🔧 Open a PR - see [CONTRIBUTING.md](../../CONTRIBUTING.md)
 - 💬 Help others in [Discussions](https://github.com/muhammad-fiaz/portless/discussions)
-- 💖 [Sponsor Muhammad Fiaz](https://pay.muhammadfiaz.com) to support development
 
 ## Code of conduct
 

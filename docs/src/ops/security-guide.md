@@ -83,6 +83,3 @@ not log them.
 ## Reporting vulnerabilities
 
 Email <contact@muhammadfiaz.com>. We will acknowledge within 48 hours.
-
-For sensitive issues, use our PGP key (TBA) or contact us through
-<https://pay.muhammadfiaz.com>.

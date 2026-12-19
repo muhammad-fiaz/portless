@@ -8,8 +8,7 @@
 - 🌐 Website: <https://muhammad-fiaz.github.io/portless>
 - 🐙 GitHub: <https://github.com/muhammad-fiaz>
 - 📦 Crates.io: <https://crates.io/users/muhammad-fiaz>
-- 💖 Sponsor: <https://pay.muhammadfiaz.com>
-- ☕ Ko-fi: <https://ko-fi.com/muhammadfiaz>
+- Sponsor: <https://github.com/sponsors/muhammad-fiaz>
 
 ## About this project
 
@@ -27,4 +26,3 @@ The project is maintained by Muhammad Fiaz in 2026.
 - 💡 Request features: <https://github.com/muhammad-fiaz/portless/issues/new/choose>
 - 💬 Discussions: <https://github.com/muhammad-fiaz/portless/discussions>
 - 🔧 Contribute: see [CONTRIBUTING.md](https://github.com/muhammad-fiaz/portless/blob/main/CONTRIBUTING.md)
-- 💖 Sponsor: <https://pay.muhammadfiaz.com>
